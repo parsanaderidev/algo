@@ -79,6 +79,8 @@ describe("i18n", () => {
       ],
     });
     expect(svg).toContain('direction="rtl"');
+    expect(svg).toContain('text-anchor="start"');
+    expect(svg).not.toContain('text-anchor="end"');
     expect(svg).toContain("Peyda");
     expect(svg).toContain("Plus Jakarta Sans");
     expect(svg).toContain('clip-path="url(#footer-clip)"');

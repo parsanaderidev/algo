@@ -240,7 +240,9 @@ export function buildStyledExportSvg({
     .join("\n");
 
   const headerAlignX = isFa ? canvasW - 36 : 36;
-  const headerAnchor = isFa ? "end" : "start";
+  // In SVG with direction="rtl", text-anchor="start" anchors the RIGHT edge
+  // and flows cleanly leftward inside the frame (never overflowing or overlapping!).
+  const headerAnchor = "start";
   const headerDir = isFa ? 'direction="rtl" unicode-bidi="embed"' : "";
   const footerText = isFa ? "ساخته‌شده با الگو" : "Created with Algo";
   const titleFont = getFontForText(title);
@@ -302,7 +304,7 @@ export function buildStyledExportSvg({
       <rect x="0" y="0" width="18" height="18" rx="4" fill="none" stroke="${palette.subText}" stroke-width="1.4" />
       <path d="M5.8 12.6L9 5.4L12.2 12.6M7 10.4H11" stroke="${palette.subText}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
     </g>
-    <text x="${isFa ? canvasW - 62 : 62}" y="${footerCenterY}" ${headerDir} text-anchor="${isFa ? "end" : "start"}" dominant-baseline="central" font-family="${footerFont}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
+    <text x="${isFa ? canvasW - 62 : 62}" y="${footerCenterY}" ${headerDir} text-anchor="start" dominant-baseline="central" font-family="${footerFont}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
   </g>
 </svg>`;
 

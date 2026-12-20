@@ -1,4 +1,3 @@
-import { createEmptyDocument } from "@/lib/examples";
 import type { AlgorithmDocument } from "@/types/algo";
 
 export const STORAGE_KEY = "algo-documents-v1";
@@ -35,22 +34,41 @@ function getPreferredFirstLocale(): "en" | "fa" {
 /**
  * Creates a clean initial workspace for first-time visitors:
  * "Algorithm 1" (EN) or "الگوریتم ۱" (FA).
+ * Uses deterministic IDs so SSR HTML and client hydration always match 100%.
  */
 export function createFirstVisitDocuments(locale: "en" | "fa" = "en"): AlgorithmDocument[] {
   const title = locale === "fa" ? "الگوریتم ۱" : "Algorithm 1";
-  const doc = createEmptyDocument(title);
-  doc.id = "initial-algorithm-1";
-  if (locale === "fa") {
-    doc.steps = doc.steps.map((s) => ({
-      ...s,
-      text: s.type === "start" ? "شروع" : s.type === "end" ? "پایان" : s.text,
-    }));
-    doc.nodes = doc.nodes.map((n) => ({
-      ...n,
-      text: n.type === "start" ? "شروع" : n.type === "end" ? "پایان" : n.text,
-    }));
-  }
-  return [doc];
+  const isFa = locale === "fa";
+  return [
+    {
+      id: "initial-algorithm-1",
+      title,
+      steps: [
+        { id: "init-step-start", type: "start", text: isFa ? "شروع" : "Start" },
+        { id: "init-step-end", type: "end", text: isFa ? "پایان" : "End" },
+      ],
+      nodes: [
+        {
+          id: "init-node-start",
+          type: "start",
+          text: isFa ? "شروع" : "Start",
+          x: 360,
+          y: 120,
+        },
+        {
+          id: "init-node-end",
+          type: "end",
+          text: isFa ? "پایان" : "End",
+          x: 360,
+          y: 260,
+        },
+      ],
+      edges: [
+        { id: "init-edge-1", from: "init-node-start", to: "init-node-end" },
+      ],
+      updatedAt: 0,
+    },
+  ];
 }
 
 export function getInitialDocuments(): AlgorithmDocument[] {
