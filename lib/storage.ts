@@ -3,6 +3,9 @@ import type { AlgorithmDocument } from "@/types/algo";
 
 export const STORAGE_KEY = "algo-documents-v1";
 export const ACTIVE_DOC_KEY = "algo-active-doc-v1";
+export const ACTIVE_MODE_KEY = "algo-active-mode-v1";
+
+export type EditorMode = "algorithm" | "flowchart";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -114,11 +117,36 @@ export function saveActiveDocumentId(id: string): void {
 export interface WorkspaceState {
   documents: AlgorithmDocument[];
   activeId: string;
+  activeMode: EditorMode;
+}
+
+export function loadActiveMode(): EditorMode {
+  if (typeof window === "undefined") return "algorithm";
+  try {
+    return localStorage.getItem(ACTIVE_MODE_KEY) === "flowchart"
+      ? "flowchart"
+      : "algorithm";
+  } catch {
+    return "algorithm";
+  }
+}
+
+export function saveActiveMode(mode: EditorMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(ACTIVE_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const DEFAULT_SNAPSHOT: WorkspaceState = (() => {
   const documents = getInitialDocuments();
-  return { documents, activeId: documents[0]?.id ?? "" };
+  return {
+    documents,
+    activeId: documents[0]?.id ?? "",
+    activeMode: "algorithm",
+  };
 })();
 
 let cachedSnapshot: WorkspaceState | null = null;
@@ -137,6 +165,7 @@ export function getWorkspaceSnapshot(): WorkspaceState {
     cachedSnapshot = {
       documents,
       activeId: loadActiveDocumentId(documents),
+      activeMode: loadActiveMode(),
     };
   }
   return cachedSnapshot;
@@ -149,7 +178,11 @@ export function getWorkspaceServerSnapshot(): WorkspaceState {
 export function subscribeWorkspace(callback: () => void): () => void {
   listeners.add(callback);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === ACTIVE_DOC_KEY) {
+    if (
+      event.key === STORAGE_KEY ||
+      event.key === ACTIVE_DOC_KEY ||
+      event.key === ACTIVE_MODE_KEY
+    ) {
       cachedSnapshot = null;
       callback();
     }
@@ -169,5 +202,6 @@ export function updateWorkspace(
   cachedSnapshot = next;
   saveDocuments(next.documents);
   saveActiveDocumentId(next.activeId);
+  saveActiveMode(next.activeMode);
   emitChange();
 }

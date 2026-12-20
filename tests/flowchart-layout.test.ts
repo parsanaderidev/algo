@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildArrowheadPoints,
   buildEdgePath,
+  findSnapTarget,
   getFlowBounds,
   getNodeDimensions,
   getPortPoint,
@@ -61,5 +63,26 @@ describe("flowchart-layout", () => {
     expect(bounds.maxX).toBe(426);
     expect(bounds.minY).toBe(36);
     expect(bounds.maxY).toBe(284);
+  });
+
+  it("magnetically snaps to the nearest valid target handle within threshold", () => {
+    const nodes = [
+      { id: "a", type: "start" as const, x: 360, y: 60, text: "Start" },
+      { id: "b", type: "process" as const, x: 360, y: 200, text: "x = 1" },
+    ];
+    // Top port of node b is at (360, 174)
+    const snap = findSnapTarget({ x: 368, y: 165 }, nodes, "a", 34);
+    expect(snap).not.toBeNull();
+    expect(snap?.nodeId).toBe("b");
+    expect(snap?.side).toBe("top");
+    expect(snap?.point).toEqual({ x: 360, y: 174 });
+
+    // Outside threshold returns null
+    expect(findSnapTarget({ x: 100, y: 100 }, nodes, "a", 34)).toBeNull();
+  });
+
+  it("generates a directional SVG arrowhead polygon pointing at tip", () => {
+    const pts = buildArrowheadPoints({ x: 100, y: 200 }, { x: 100, y: 100 }, 10, 5);
+    expect(pts).toContain("100,200");
   });
 });

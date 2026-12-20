@@ -150,7 +150,7 @@ export function CustomSelect<T extends string = string>({
   };
 
   return (
-    <div ref={containerRef} className="relative inline-flex min-w-0">
+    <div ref={containerRef} className="relative flex w-full min-w-0">
       <button
         ref={triggerRef}
         type="button"

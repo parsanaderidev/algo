@@ -199,13 +199,13 @@ export function AlgorithmEditor({
 
   const typeOptions = useMemo<CustomSelectOption<StepType>[]>(
     () => [
-      { value: "start", label: t.stepTypes.start.label, group: t.stepGroups.control },
-      { value: "end", label: t.stepTypes.end.label, group: t.stepGroups.control },
-      { value: "input", label: t.stepTypes.input.label, group: t.stepGroups.io },
-      { value: "output", label: t.stepTypes.output.label, group: t.stepGroups.io },
-      { value: "process", label: t.stepTypes.process.label, group: t.stepGroups.logic },
-      { value: "condition", label: t.stepTypes.condition.label, group: t.stepGroups.logic },
-      { value: "loop", label: t.stepTypes.loop.label, group: t.stepGroups.logic },
+      { value: "start", label: t.stepTypes.start.label },
+      { value: "input", label: t.stepTypes.input.label },
+      { value: "output", label: t.stepTypes.output.label },
+      { value: "process", label: t.stepTypes.process.label },
+      { value: "condition", label: t.stepTypes.condition.label },
+      { value: "loop", label: t.stepTypes.loop.label },
+      { value: "end", label: t.stepTypes.end.label },
     ],
     [t],
   );

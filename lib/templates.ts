@@ -1091,6 +1091,71 @@ export const ALGORITHM_TEMPLATES: AlgorithmTemplate[] = [
   },
 ];
 
+/**
+ * Localizes built-in template step and flowchart node text into natural Persian
+ * when instantiating a template in Persian mode, while keeping variables and
+ * mathematical expressions intact. Never mutates existing user documents.
+ */
+export function localizeTemplateText(text: string, locale: "en" | "fa"): string {
+  if (locale === "en") return text;
+
+  const exactMap: Record<string, string> = {
+    Start: "شروع",
+    End: "پایان",
+    Otherwise: "در غیر این صورت",
+    'Print "Hello, World!"': "چاپ «سلام دنیا!»",
+    'Print "Done"': "چاپ «پایان»",
+    'Print "Even"': "چاپ «زوج»",
+    'Print "Odd"': "چاپ «فرد»",
+    '"Even"': "«زوج»",
+    '"Odd"': "«فرد»",
+    'Print "Positive"': "چاپ «مثبت»",
+    '"Positive"': "«مثبت»",
+    'Print "Negative"': "چاپ «منفی»",
+    '"Negative"': "«منفی»",
+    'Print "Zero"': "چاپ «صفر»",
+    '"Zero"': "«صفر»",
+    'Print "Leap Year"': "چاپ «سال کبیسه»",
+    '"Leap Year"': "«سال کبیسه»",
+    'Print "Not Leap"': "چاپ «عادی»",
+    '"Not Leap"': "«عادی»",
+    'Print "Pass"': "چاپ «قبول»",
+    'Print "Fail"': "چاپ «مردود»",
+    'Print "Divisible"': "چاپ «بخش‌پذیر»",
+    '"Divisible"': "«بخش‌پذیر»",
+    'Print "Not Divisible"': "چاپ «بخش‌ناپذیر»",
+    '"Not Divisible"': "«بخش‌ناپذیر»",
+    "Print result": "نتیجه را چاپ کن",
+    "Swap out-of-order pairs": "جابه‌جایی عناصر نامرتب",
+    "Update low or high": "به‌روزرسانی low یا high",
+    "Print mid or -1": "چاپ mid یا -1",
+  };
+  if (exactMap[text]) return exactMap[text];
+
+  const readMatch = text.match(/^Read\s+(.+)$/);
+  if (readMatch) return `${readMatch[1]} را بخوان`;
+
+  const printMatch = text.match(/^Print\s+(.+)$/);
+  if (printMatch) return `${printMatch[1]} را چاپ کن`;
+
+  const whileMatch = text.match(/^While\s+(.+)$/);
+  if (whileMatch) return `تا زمانی که ${whileMatch[1]}`;
+
+  const ifMatch = text.match(/^If\s+(.+)$/);
+  if (ifMatch) return `اگر ${ifMatch[1]}`;
+
+  const elseIfMatch = text.match(/^Else if\s+(.+)$/);
+  if (elseIfMatch) return `وگرنه اگر ${elseIfMatch[1]}`;
+
+  const forMatch = text.match(/^For\s+(.+)$/);
+  if (forMatch) return `به ازای ${forMatch[1]}`;
+
+  const swapMatch = text.match(/^Swap\s+(.+)$/);
+  if (swapMatch) return `جابه‌جایی ${swapMatch[1]}`;
+
+  return text;
+}
+
 export function instantiateTemplate(
   template: AlgorithmTemplate,
   locale: "en" | "fa",
@@ -1099,7 +1164,13 @@ export function instantiateTemplate(
   const nodes: FlowNode[] = template.nodes.map((n) => {
     const nid = createId("node");
     idMap.set(n.id, nid);
-    return { id: nid, type: n.type, text: n.text, x: n.x, y: n.y };
+    return {
+      id: nid,
+      type: n.type,
+      text: localizeTemplateText(n.text, locale),
+      x: n.x,
+      y: n.y,
+    };
   });
   const edges: FlowEdge[] = template.edges.map((e) => ({
     id: createId("edge"),
@@ -1110,7 +1181,7 @@ export function instantiateTemplate(
   const steps: AlgorithmStep[] = template.steps.map((s) => ({
     id: createId("step"),
     type: s.type,
-    text: s.text,
+    text: localizeTemplateText(s.text, locale),
   }));
 
   return {

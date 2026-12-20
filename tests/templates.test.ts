@@ -28,4 +28,14 @@ describe("templates and first-visit initialization", () => {
       expect(instance.description).toBe(tpl.description.fa);
     }
   });
+
+  it("localizes built-in template step and flowchart node labels into Persian", () => {
+    const evenOdd = ALGORITHM_TEMPLATES.find((t) => t.id === "tpl-even-odd")!;
+    const faDoc = instantiateTemplate(evenOdd, "fa");
+    expect(faDoc.steps[0].text).toBe("شروع");
+    expect(faDoc.steps[1].text).toBe("N را بخوان");
+    expect(faDoc.steps[faDoc.steps.length - 1].text).toBe("پایان");
+    expect(faDoc.nodes.some((n) => n.text === "شروع")).toBe(true);
+    expect(faDoc.nodes.some((n) => n.text === "پایان")).toBe(true);
+  });
 });

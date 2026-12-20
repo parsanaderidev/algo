@@ -31,15 +31,13 @@ export function DocumentBar({
     () =>
       documents.map((doc) => ({
         value: doc.id,
-        label: t.exampleTitles[doc.id] ?? doc.title,
+        label: doc.title,
       })),
-    [documents, t.exampleTitles],
+    [documents],
   );
 
-  const displayTitle = t.exampleTitles[activeDoc.id] ?? activeDoc.title;
-
   const startRename = () => {
-    setDraftTitle(displayTitle);
+    setDraftTitle(activeDoc.title);
     setIsRenaming(true);
   };
 
@@ -52,23 +50,24 @@ export function DocumentBar({
   };
 
   const cancelRename = () => {
-    setDraftTitle(displayTitle);
+    setDraftTitle(activeDoc.title);
     setIsRenaming(false);
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2">
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+    <div className="flex h-9.5 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         {isRenaming ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               commitRename();
             }}
-            className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xs"
+            className="flex min-w-0 flex-1 items-center gap-1"
           >
             <input
               type="text"
+              dir="auto"
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               onKeyDown={(e) => {
@@ -82,7 +81,7 @@ export function DocumentBar({
               type="submit"
               aria-label={t.saveTitle}
               title={t.saveTitle}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--success)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--success)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
             >
               <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </button>
@@ -91,20 +90,20 @@ export function DocumentBar({
               onClick={cancelRename}
               aria-label={t.cancelRename}
               title={t.cancelRename}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </form>
         ) : (
           <>
-            <div className="w-[10.5rem] sm:w-[11.5rem]">
+            <div className="min-w-0 flex-1">
               <CustomSelect
                 value={activeDoc.id}
                 options={options}
                 onChange={onSelect}
                 ariaLabel={t.savedAlgorithmsAria}
-                triggerClassName="border-[var(--border-default)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] hover:border-[var(--border-hover)]"
+                triggerClassName="w-full border-[var(--border-default)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] hover:border-[var(--border-hover)]"
               />
             </div>
             <button
@@ -120,14 +119,14 @@ export function DocumentBar({
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={onCreate}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
         >
           <FilePlus2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-          <span>{t.newAlgorithm}</span>
+          <span className="hidden sm:inline">{t.newAlgorithm}</span>
         </button>
 
         <button
@@ -138,7 +137,7 @@ export function DocumentBar({
           title={
             documents.length <= 1 ? t.cannotDeleteOnly : t.deleteAlgorithm
           }
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition-colors hover:border-[var(--danger)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition-colors hover:border-[var(--danger)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
         >
           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
         </button>

@@ -11,6 +11,7 @@ interface FlowchartNodeProps {
   isConnectTarget: boolean;
   isConnectSource: boolean;
   isConnecting: boolean;
+  snappedPortSide?: Side | null;
   onPointerDown: (e: React.PointerEvent<SVGGElement>, node: FlowNode) => void;
   onSelect: (nodeId: string) => void;
   onHandlePointerDown: (
@@ -132,6 +133,7 @@ export const FlowchartNode = memo(function FlowchartNode({
   isConnectTarget,
   isConnectSource,
   isConnecting,
+  snappedPortSide = null,
   onPointerDown,
   onSelect,
   onHandlePointerDown,
@@ -249,7 +251,8 @@ export const FlowchartNode = memo(function FlowchartNode({
       {showHandles
         ? PORT_SIDES.map((side) => {
             const pt = getPortPoint(node, side);
-            const activePort = isConnectTarget || isConnectSource;
+            const isSnappedPort = snappedPortSide === side;
+            const activePort = isConnectTarget || isConnectSource || isSnappedPort;
             return (
               <g
                 key={side}
@@ -270,12 +273,26 @@ export const FlowchartNode = memo(function FlowchartNode({
                   fill="transparent"
                   pointerEvents="all"
                 />
+                {isSnappedPort ? (
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={10}
+                    fill="var(--accent)"
+                    fillOpacity={0.2}
+                    pointerEvents="none"
+                  />
+                ) : null}
                 {/* Crisp visible port ring */}
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={activePort ? 5.5 : 4.5}
-                  fill={isConnectSource ? "var(--accent)" : "var(--bg-surface)"}
+                  r={isSnappedPort ? 6.5 : activePort ? 5.5 : 4.5}
+                  fill={
+                    isConnectSource || isSnappedPort
+                      ? "var(--accent)"
+                      : "var(--bg-surface)"
+                  }
                   stroke="var(--accent)"
                   strokeWidth={1.75}
                 />

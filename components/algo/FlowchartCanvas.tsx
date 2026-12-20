@@ -22,8 +22,10 @@ import {
 } from "@/lib/flowchart-export";
 import {
   autoLayoutFlowchart,
+  buildArrowheadPoints,
   buildEdgePath,
   buildPreviewPath,
+  findSnapTarget,
   getFlowBounds,
   getPortPoint,
   type Side,
@@ -87,6 +89,8 @@ export function FlowchartCanvas({
     fromSide: Side;
     x: number;
     y: number;
+    snapNodeId: string | null;
+    snapSide: Side | null;
   } | null>(null);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({
     x: null,
@@ -277,6 +281,8 @@ export function FlowchartCanvas({
         fromSide: side,
         x: startPt.x,
         y: startPt.y,
+        snapNodeId: null,
+        snapSide: null,
       });
       setConnectingFromId(node.id);
       setSelectedNodeId(node.id);
@@ -379,11 +385,14 @@ export function FlowchartCanvas({
 
     if (state.mode === "connect") {
       const world = clientToWorld(e.clientX, e.clientY);
+      const snapTarget = findSnapTarget(world, nodes, state.fromId, 38);
       setDragConnect({
         fromId: state.fromId,
         fromSide: state.fromSide,
-        x: world.x,
-        y: world.y,
+        x: snapTarget ? snapTarget.point.x : world.x,
+        y: snapTarget ? snapTarget.point.y : world.y,
+        snapNodeId: snapTarget ? snapTarget.nodeId : null,
+        snapSide: snapTarget ? snapTarget.side : null,
       });
       return;
     }
@@ -431,19 +440,23 @@ export function FlowchartCanvas({
   const handleCanvasPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     const state = dragState.current;
     if (state?.mode === "connect") {
-      // Hit-test exact node under release coordinates (works even with pointer capture!)
-      const elementUnder = document.elementFromPoint(e.clientX, e.clientY);
-      const nodeEl = elementUnder?.closest("[data-node-id]");
-      const portEl = elementUnder?.closest("[data-port-node]");
-      const targetNodeId =
-        portEl?.getAttribute("data-port-node") ??
-        nodeEl?.getAttribute("data-node-id") ??
-        hoverTargetId;
-      const targetSide =
-        (portEl?.getAttribute("data-port-side") as Side | null) ?? undefined;
-
-      if (targetNodeId && targetNodeId !== state.fromId) {
-        commitEdge(state.fromId, targetNodeId, state.fromSide, targetSide);
+      // Prefer the magnetically snapped handle; fall back to direct pointer release over a node
+      const world = clientToWorld(e.clientX, e.clientY);
+      const snapTarget = findSnapTarget(world, nodes, state.fromId, 38);
+      if (snapTarget) {
+        commitEdge(
+          state.fromId,
+          snapTarget.nodeId,
+          state.fromSide,
+          snapTarget.side,
+        );
+      } else {
+        const elementUnder = document.elementFromPoint(e.clientX, e.clientY);
+        const nodeEl = elementUnder?.closest("[data-node-id]");
+        const targetNodeId = nodeEl?.getAttribute("data-node-id");
+        if (targetNodeId && targetNodeId !== state.fromId) {
+          commitEdge(state.fromId, targetNodeId, state.fromSide);
+        }
       }
       setDragConnect(null);
       setConnectingFromId(null);
@@ -830,23 +843,53 @@ export function FlowchartCanvas({
               );
             })}
 
-            {/* Live rubber-band connector preview while dragging from a handle */}
-            {dragConnect && previewStart ? (
-              <path
-                d={buildPreviewPath(
-                  previewStart,
-                  { x: dragConnect.x, y: dragConnect.y },
-                  dragConnect.fromSide,
-                )}
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                strokeDasharray="5 4"
-                strokeLinecap="round"
-                markerEnd="url(#algo-arrow-active)"
-                pointerEvents="none"
-              />
-            ) : null}
+            {/* Live rubber-band connector preview with explicit directional arrowhead */}
+            {dragConnect && previewStart ? (() => {
+              const tip = { x: dragConnect.x, y: dragConnect.y };
+              const toSide = dragConnect.snapSide ?? undefined;
+              const dist = Math.max(
+                36,
+                Math.min(130, Math.hypot(tip.x - previewStart.x, tip.y - previewStart.y) * 0.45),
+              );
+              const tangentOrigin = toSide
+                ? {
+                    x:
+                      toSide === "left"
+                        ? tip.x - dist
+                        : toSide === "right"
+                          ? tip.x + dist
+                          : tip.x,
+                    y:
+                      toSide === "top"
+                        ? tip.y - dist
+                        : toSide === "bottom"
+                          ? tip.y + dist
+                          : tip.y,
+                  }
+                : previewStart;
+
+              return (
+                <g pointerEvents="none">
+                  <path
+                    d={buildPreviewPath(
+                      previewStart,
+                      tip,
+                      dragConnect.fromSide,
+                      toSide,
+                    )}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                    strokeLinecap="round"
+                  />
+                  <polygon
+                    points={buildArrowheadPoints(tip, tangentOrigin, 10, 5)}
+                    fill="var(--accent)"
+                  />
+                </g>
+              );
+            })() : null}
 
             {/* Nodes */}
             {nodes.map((node) => (
@@ -861,7 +904,10 @@ export function FlowchartCanvas({
                 isConnectTarget={
                   Boolean(dragConnect) &&
                   dragConnect?.fromId !== node.id &&
-                  hoverTargetId === node.id
+                  (dragConnect?.snapNodeId === node.id || hoverTargetId === node.id)
+                }
+                snappedPortSide={
+                  dragConnect?.snapNodeId === node.id ? dragConnect.snapSide : null
                 }
                 isConnecting={Boolean(connectingFromId || dragConnect)}
                 onPointerDown={handleNodePointerDown}

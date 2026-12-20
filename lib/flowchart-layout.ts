@@ -307,8 +307,13 @@ export function buildEdgePath(
 /**
  * Smooth cubic Bezier path for live drag-to-connect rubber-band preview.
  */
-export function buildPreviewPath(start: Point, end: Point, fromSide: Side): string {
-  const dist = Math.max(40, Math.min(120, Math.hypot(end.x - start.x, end.y - start.y) * 0.45));
+export function buildPreviewPath(
+  start: Point,
+  end: Point,
+  fromSide: Side,
+  toSide?: Side,
+): string {
+  const dist = Math.max(36, Math.min(130, Math.hypot(end.x - start.x, end.y - start.y) * 0.45));
   let c1x = start.x;
   let c1y = start.y;
   if (fromSide === "top") c1y -= dist;
@@ -316,9 +321,77 @@ export function buildPreviewPath(start: Point, end: Point, fromSide: Side): stri
   if (fromSide === "left") c1x -= dist;
   if (fromSide === "right") c1x += dist;
 
-  const c2x = end.x;
-  const c2y = end.y - (end.y > start.y ? dist * 0.5 : -dist * 0.5);
+  let c2x = end.x;
+  let c2y = end.y;
+  if (toSide === "top") c2y -= dist;
+  else if (toSide === "bottom") c2y += dist;
+  else if (toSide === "left") c2x -= dist;
+  else if (toSide === "right") c2x += dist;
+  else {
+    c2y = end.y - (end.y >= start.y ? dist * 0.4 : -dist * 0.4);
+  }
   return `M ${start.x} ${start.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${end.x} ${end.y}`;
+}
+
+export interface SnapTarget {
+  nodeId: string;
+  side: Side;
+  point: Point;
+  distance: number;
+}
+
+const SNAP_SIDES: Side[] = ["top", "right", "bottom", "left"];
+
+/**
+ * Finds the nearest valid connection handle within `threshold` world units
+ * for smooth magnetic snapping during drag-to-connect.
+ */
+export function findSnapTarget(
+  cursor: Point,
+  nodes: { id: string; type: FlowNodeType; x: number; y: number; text?: string }[],
+  excludeNodeId: string,
+  threshold = 34,
+): SnapTarget | null {
+  let best: SnapTarget | null = null;
+  for (const node of nodes) {
+    if (node.id === excludeNodeId) continue;
+    for (const side of SNAP_SIDES) {
+      const point = getPortPoint(node, side);
+      const distance = Math.hypot(cursor.x - point.x, cursor.y - point.y);
+      if (distance <= threshold && (!best || distance < best.distance)) {
+        best = { nodeId: node.id, side, point, distance };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Computes a clean directional SVG arrowhead triangle polygon at `tip`
+ * pointing along `(dx, dy)`.
+ */
+export function buildArrowheadPoints(
+  tip: Point,
+  from: Point,
+  size = 9,
+  halfWidth = 4.5,
+): string {
+  const dx = tip.x - from.x;
+  const dy = tip.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const ux = len > 0.001 ? dx / len : 0;
+  const uy = len > 0.001 ? dy / len : 1;
+  const px = -uy;
+  const py = ux;
+
+  const baseX = tip.x - ux * size;
+  const baseY = tip.y - uy * size;
+  const leftX = baseX + px * halfWidth;
+  const leftY = baseY + py * halfWidth;
+  const rightX = baseX - px * halfWidth;
+  const rightY = baseY - py * halfWidth;
+
+  return `${tip.x},${tip.y} ${leftX},${leftY} ${rightX},${rightY}`;
 }
 
 export function getFlowBounds(doc: Pick<AlgorithmDocument, "nodes">): {

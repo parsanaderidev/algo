@@ -7,15 +7,7 @@ import { AlgorithmEditor } from "@/components/algo/AlgorithmEditor";
 import { DocumentBar } from "@/components/algo/DocumentBar";
 import { FlowchartCanvas } from "@/components/algo/FlowchartCanvas";
 import { TemplatePicker } from "@/components/algo/TemplatePicker";
-import {
-  STARTER_ALGORITHMS,
-  cloneStarterDocument,
-  createEmptyDocument,
-} from "@/lib/examples";
-import {
-  instantiateTemplate,
-  type AlgorithmTemplate,
-} from "@/lib/templates";
+import { createEmptyDocument } from "@/lib/examples";
 import {
   canRedo as canRedoStack,
   canUndo as canUndoStack,
@@ -30,8 +22,13 @@ import {
   getWorkspaceSnapshot,
   subscribeWorkspace,
   updateWorkspace,
+  type EditorMode,
 } from "@/lib/storage";
 import { generateFlowchartFromSteps } from "@/lib/sync";
+import {
+  instantiateTemplate,
+  type AlgorithmTemplate,
+} from "@/lib/templates";
 import type {
   AlgorithmDocument,
   AlgorithmStep,
@@ -39,16 +36,13 @@ import type {
   FlowNode,
 } from "@/types/algo";
 
-type Mode = "algorithm" | "flowchart";
-
 export function AlgoWorkspace() {
   const { locale, t } = useLanguage();
-  const { documents, activeId } = useSyncExternalStore(
+  const { documents, activeId, activeMode } = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceSnapshot,
     getWorkspaceServerSnapshot,
   );
-  const [mode, setMode] = useState<Mode>("algorithm");
   const [historyByDoc, setHistoryByDoc] = useState<
     Record<string, HistoryStack<Pick<AlgorithmDocument, "steps" | "nodes" | "edges">>>
   >({});
@@ -149,6 +143,10 @@ export function AlgoWorkspace() {
   const canUndo = canUndoStack(activeHistory);
   const canRedo = canRedoStack(activeHistory);
 
+  const handleModeChange = (nextMode: EditorMode) => {
+    updateWorkspace((prev) => ({ ...prev, activeMode: nextMode }));
+  };
+
   const handleStepsChange = (steps: AlgorithmStep[]) => {
     commitDocContent(activeDoc, {
       steps,
@@ -172,7 +170,7 @@ export function AlgoWorkspace() {
       nodes,
       edges,
     });
-    setMode("flowchart");
+    handleModeChange("flowchart");
   };
 
   const handleSelectDocument = (id: string) => {
@@ -184,12 +182,22 @@ export function AlgoWorkspace() {
       const empty = createEmptyDocument(
         t.defaultUntitled(prev.documents.length + 1),
       );
+      if (locale === "fa") {
+        empty.steps = empty.steps.map((s) => ({
+          ...s,
+          text: s.type === "start" ? "شروع" : s.type === "end" ? "پایان" : s.text,
+        }));
+        empty.nodes = empty.nodes.map((n) => ({
+          ...n,
+          text: n.type === "start" ? "شروع" : n.type === "end" ? "پایان" : n.text,
+        }));
+      }
       return {
         documents: [empty, ...prev.documents],
         activeId: empty.id,
+        activeMode: "algorithm",
       };
     });
-    setMode("algorithm");
   };
 
   const handleRenameDocument = (id: string, title: string) => {
@@ -206,6 +214,7 @@ export function AlgoWorkspace() {
       if (prev.documents.length <= 1) return prev;
       const next = prev.documents.filter((doc) => doc.id !== id);
       return {
+        ...prev,
         documents: next,
         activeId: prev.activeId === id ? next[0].id : prev.activeId,
       };
@@ -215,23 +224,10 @@ export function AlgoWorkspace() {
   const handleInsertTemplate = (template: AlgorithmTemplate) => {
     const doc = instantiateTemplate(template, locale);
     updateWorkspace((prev) => ({
+      ...prev,
       documents: [doc, ...prev.documents],
       activeId: doc.id,
     }));
-  };
-
-  const handleLoadExample = (starterId: string) => {
-    updateWorkspace((prev) => {
-      const existing = prev.documents.find((doc) => doc.id === starterId);
-      if (existing) {
-        return { ...prev, activeId: existing.id };
-      }
-      const cloned = cloneStarterDocument(starterId);
-      return {
-        documents: [cloned, ...prev.documents],
-        activeId: cloned.id,
-      };
-    });
   };
 
   return (
@@ -246,21 +242,21 @@ export function AlgoWorkspace() {
         </p>
       </div>
 
-      {/* Document bar + mode switch */}
+      {/* Unified toolbar: Mode tabs + Templates + Flexible DocumentBar */}
       <div className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div
             role="tablist"
             aria-label={t.editorModeAria}
-            className="inline-flex w-fit items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1"
+            className="inline-flex h-9 w-fit shrink-0 items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1"
           >
             <button
               type="button"
               role="tab"
-              aria-selected={mode === "algorithm"}
-              onClick={() => setMode("algorithm")}
+              aria-selected={activeMode === "algorithm"}
+              onClick={() => handleModeChange("algorithm")}
               className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] ${
-                mode === "algorithm"
+                activeMode === "algorithm"
                   ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-[var(--border-default)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
@@ -271,10 +267,10 @@ export function AlgoWorkspace() {
             <button
               type="button"
               role="tab"
-              aria-selected={mode === "flowchart"}
-              onClick={() => setMode("flowchart")}
+              aria-selected={activeMode === "flowchart"}
+              onClick={() => handleModeChange("flowchart")}
               className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] ${
-                mode === "flowchart"
+                activeMode === "flowchart"
                   ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-[var(--border-default)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
@@ -284,23 +280,21 @@ export function AlgoWorkspace() {
             </button>
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg sm:justify-end">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <TemplatePicker onSelect={handleInsertTemplate} />
-            <div className="min-w-0 flex-1 sm:max-w-sm">
-              <DocumentBar
-                documents={documents}
-                activeDoc={activeDoc}
-                onSelect={handleSelectDocument}
-                onCreate={handleCreateDocument}
-                onRename={handleRenameDocument}
-                onDelete={handleDeleteDocument}
-              />
-            </div>
+            <DocumentBar
+              documents={documents}
+              activeDoc={activeDoc}
+              onSelect={handleSelectDocument}
+              onCreate={handleCreateDocument}
+              onRename={handleRenameDocument}
+              onDelete={handleDeleteDocument}
+            />
           </div>
         </div>
 
         {/* Active editor */}
-        {mode === "algorithm" ? (
+        {activeMode === "algorithm" ? (
           <AlgorithmEditor
             steps={activeDoc.steps}
             canUndo={canUndo}
@@ -312,7 +306,7 @@ export function AlgoWorkspace() {
           />
         ) : (
           <FlowchartCanvas
-            title={t.exampleTitles[activeDoc.id] ?? activeDoc.title}
+            title={activeDoc.title}
             description={activeDoc.description}
             nodes={activeDoc.nodes}
             edges={activeDoc.edges}
@@ -323,32 +317,6 @@ export function AlgoWorkspace() {
             onChange={handleFlowchartChange}
           />
         )}
-      </div>
-
-      {/* Starter examples matching Radix */}
-      <div className="flex flex-wrap items-center gap-2 px-1">
-        <span className="text-xs text-[var(--text-muted)]">
-          {t.examplesLabel}
-        </span>
-        {STARTER_ALGORITHMS.map((starter) => {
-          const isActive =
-            activeDoc.id === starter.id || activeDoc.title === starter.title;
-          return (
-            <button
-              key={starter.id}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => handleLoadExample(starter.id)}
-              className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                isActive
-                  ? "border-[var(--accent)] bg-[var(--accent-subtle)] font-medium text-[var(--accent)]"
-                  : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {t.exampleTitles[starter.id] ?? starter.title}
-            </button>
-          );
-        })}
       </div>
     </div>
   );
