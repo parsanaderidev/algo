@@ -446,6 +446,23 @@ export const PERSIAN_ALGO_TERMS = {
   False: "نادرست",
 } as const;
 
+export function formatBoundaryText(
+  type: StepType | "io",
+  text: string,
+  locale: Locale,
+): string {
+  const trimmed = text.trim();
+  if (type === "start") {
+    if (locale === "fa" && trimmed === "Start") return PERSIAN_ALGO_TERMS.Start;
+    if (locale === "en" && trimmed === PERSIAN_ALGO_TERMS.Start) return "Start";
+  }
+  if (type === "end") {
+    if (locale === "fa" && trimmed === "End") return PERSIAN_ALGO_TERMS.End;
+    if (locale === "en" && trimmed === PERSIAN_ALGO_TERMS.End) return "End";
+  }
+  return text;
+}
+
 export function localizeEdgeLabel(label: string | undefined, locale: Locale): string {
   if (!label) return "";
   if (locale === "fa") {

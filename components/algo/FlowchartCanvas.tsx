@@ -27,7 +27,7 @@ import {
   getPortPoint,
   type Side,
 } from "@/lib/flowchart-layout";
-import { formatNumber, localizeEdgeLabel } from "@/lib/i18n";
+import { formatBoundaryText, formatNumber, localizeEdgeLabel } from "@/lib/i18n";
 import {
   FLOW_NODE_TYPES,
   type FlowEdge,
@@ -824,7 +824,7 @@ export function FlowchartCanvas({
               );
             })}
 
-            {/* Live dashed connector preview with minimal blue circular endpoint */}
+            {/* Live dashed connector preview with geometrically centered minimal blue circle */}
             {dragConnect && previewStart ? (() => {
               const tip = { x: dragConnect.x, y: dragConnect.y };
               const toSide = dragConnect.snapSide ?? undefined;
@@ -840,28 +840,41 @@ export function FlowchartCanvas({
                     )}
                     fill="none"
                     stroke="var(--accent)"
-                    strokeWidth={1.85}
+                    strokeWidth={1.75}
                     strokeDasharray="5 4"
-                    strokeLinecap="round"
+                    strokeLinecap="butt"
                   />
-                  <circle
-                    cx={tip.x}
-                    cy={tip.y}
-                    r={4.5}
-                    fill="var(--accent)"
-                    stroke="var(--bg-surface)"
-                    strokeWidth={1.5}
-                  />
+                  {/* Concentric outer ring + centered blue dot — path terminates at exact center (tip.x, tip.y) */}
+                  <g transform={`translate(${tip.x}, ${tip.y})`}>
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={7.5}
+                      fill="var(--accent)"
+                      fillOpacity={0.16}
+                    />
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={4}
+                      fill="var(--accent)"
+                    />
+                  </g>
                 </g>
               );
             })() : null}
 
             {/* Nodes */}
-            {nodes.map((node) => (
+            {nodes.map((node) => {
+              const displayNode =
+                node.type === "start" || node.type === "end"
+                  ? { ...node, text: formatBoundaryText(node.type, node.text, locale) }
+                  : node;
+              return (
               <FlowchartNode
                 key={node.id}
-                node={node}
-                ariaLabel={t.nodeAria(t.flowNodeTypes[node.type].label, node.text)}
+                node={displayNode}
+                ariaLabel={t.nodeAria(t.flowNodeTypes[node.type].label, displayNode.text)}
                 isSelected={selectedNodeId === node.id}
                 isConnectSource={
                   connectingFromId === node.id || dragConnect?.fromId === node.id
@@ -882,7 +895,8 @@ export function FlowchartCanvas({
                 onNodePointerLeave={handleNodePointerLeave}
                 onDoubleClick={handleDoubleClickNode}
               />
-            ))}
+              );
+            })}
           </g>
         </svg>
 

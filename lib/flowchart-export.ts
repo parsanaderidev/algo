@@ -1,5 +1,5 @@
 import { buildEdgePath, getFlowBounds, getNodeDimensions } from "@/lib/flowchart-layout";
-import { localizeEdgeLabel, type Locale } from "@/lib/i18n";
+import { formatBoundaryText, localizeEdgeLabel, type Locale } from "@/lib/i18n";
 import type { FlowEdge, FlowNode } from "@/types/algo";
 
 export interface ExportFlowchartOptions {
@@ -55,19 +55,18 @@ export function buildStyledExportSvg({
   isDark = false,
 }: ExportFlowchartOptions): { svg: string; width: number; height: number } {
   const bounds = getFlowBounds({ nodes });
+  const frameInset = 14;
   const padX = 72;
-  const headerH = description ? 96 : 78;
-  const footerH = 54;
-  const contentPadTop = 36;
-  const contentPadBottom = 42;
-
-  const minCanvasW = 680;
-  const rawContentW = Math.max(bounds.width + padX * 2, minCanvasW);
-  const canvasW = Math.ceil(rawContentW);
-  const canvasH = Math.ceil(headerH + contentPadTop + bounds.height + contentPadBottom + footerH);
+  const headerH = description ? 82 : 64;
+  const footerInnerH = 44;
+  const footerDividerY = frameInset + headerH + 36 + bounds.height + 42;
+  const canvasW = Math.ceil(Math.max(bounds.width + padX * 2, 680));
+  const canvasH = Math.ceil(footerDividerY + footerInnerH + frameInset);
 
   const offsetX = Math.round((canvasW - bounds.width) / 2 - bounds.minX);
-  const offsetY = Math.round(headerH + contentPadTop - bounds.minY);
+  const offsetY = Math.round(frameInset + headerH + 36 - bounds.minY);
+  const headerDividerY = frameInset + headerH;
+  const footerCenterY = footerDividerY + footerInnerH / 2;
 
   const isFa = locale === "fa";
   const fontFamily = isFa
@@ -132,7 +131,11 @@ export function buildStyledExportSvg({
     .join("\n");
 
   const nodeMarkup = nodes
-    .map((node) => {
+    .map((rawNode) => {
+      const node =
+        rawNode.type === "start" || rawNode.type === "end"
+          ? { ...rawNode, text: formatBoundaryText(rawNode.type, rawNode.text, locale) }
+          : rawNode;
       const dim = getNodeDimensions(node);
       const isWideScript = /[\u0600-\u06ff]/.test(node.text);
       const maxChars =
@@ -168,6 +171,7 @@ export function buildStyledExportSvg({
 
   const headerAlignX = isFa ? canvasW - 36 : 36;
   const headerAnchor = isFa ? "end" : "start";
+  const dirAttr = isFa ? 'direction="rtl"' : "";
   const footerText = isFa ? "ساخته‌شده با الگو" : "Created with Algo";
   const safeTitle = escapeXml(title.slice(0, 72));
   const safeDesc = description ? escapeXml(description.slice(0, 110)) : "";
@@ -175,6 +179,12 @@ export function buildStyledExportSvg({
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvasW} ${canvasH}" width="${canvasW}" height="${canvasH}">
   <defs>
+    <clipPath id="header-clip">
+      <rect x="32" y="${frameInset}" width="${canvasW - 64}" height="${headerH}" />
+    </clipPath>
+    <clipPath id="footer-clip">
+      <rect x="32" y="${footerDividerY}" width="${canvasW - 64}" height="${footerInnerH}" />
+    </clipPath>
     <pattern id="algo-dots" x="0" y="0" width="22" height="22" patternUnits="userSpaceOnUse">
       <circle cx="1.5" cy="1.5" r="1.15" fill="${palette.dot}" />
     </pattern>
@@ -182,22 +192,24 @@ export function buildStyledExportSvg({
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="${palette.edgeStroke}" />
     </marker>
     <filter id="node-shadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-color="${isDark ? "#000000" : "#000000"}" flood-opacity="${isDark ? "0.35" : "0.06"}" />
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-color="#000000" flood-opacity="${isDark ? "0.35" : "0.06"}" />
     </filter>
   </defs>
 
   <rect x="0" y="0" width="${canvasW}" height="${canvasH}" fill="${palette.bg}" />
-  <rect x="14" y="14" width="${canvasW - 28}" height="${canvasH - 28}" rx="16" fill="${palette.frameBg}" stroke="${palette.frameBorder}" stroke-width="1" />
-  <rect x="15" y="${headerH}" width="${canvasW - 30}" height="${canvasH - headerH - footerH}" fill="url(#algo-dots)" />
+  <rect x="${frameInset}" y="${frameInset}" width="${canvasW - frameInset * 2}" height="${canvasH - frameInset * 2}" rx="16" fill="${palette.frameBg}" stroke="${palette.frameBorder}" stroke-width="1" />
+  <rect x="${frameInset + 1}" y="${headerDividerY}" width="${canvasW - frameInset * 2 - 2}" height="${footerDividerY - headerDividerY}" fill="url(#algo-dots)" />
 
   <!-- Header -->
-  <text x="${headerAlignX}" y="${description ? 48 : 54}" text-anchor="${headerAnchor}" font-family="${fontFamily}" font-size="20" font-weight="600" fill="${palette.titleText}">${safeTitle}</text>
-  ${
-    safeDesc
-      ? `<text x="${headerAlignX}" y="72" text-anchor="${headerAnchor}" font-family="${fontFamily}" font-size="12.5" fill="${palette.subText}">${safeDesc}</text>`
-      : ""
-  }
-  <line x1="14" y1="${headerH}" x2="${canvasW - 14}" y2="${headerH}" stroke="${palette.divider}" stroke-width="1" />
+  <g clip-path="url(#header-clip)">
+    <text x="${headerAlignX}" y="${description ? frameInset + 30 : frameInset + headerH / 2}" ${dirAttr} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="19" font-weight="600" fill="${palette.titleText}">${safeTitle}</text>
+    ${
+      safeDesc
+        ? `<text x="${headerAlignX}" y="${frameInset + 56}" ${dirAttr} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="12.5" fill="${palette.subText}">${safeDesc}</text>`
+        : ""
+    }
+  </g>
+  <line x1="${frameInset}" y1="${headerDividerY}" x2="${canvasW - frameInset}" y2="${headerDividerY}" stroke="${palette.divider}" stroke-width="1" />
 
   <!-- Flowchart Diagram -->
   <g transform="translate(${offsetX}, ${offsetY})">
@@ -205,13 +217,15 @@ export function buildStyledExportSvg({
     ${nodeMarkup}
   </g>
 
-  <!-- Subtle Footer -->
-  <line x1="14" y1="${canvasH - footerH}" x2="${canvasW - 14}" y2="${canvasH - footerH}" stroke="${palette.divider}" stroke-width="1" />
-  <g transform="translate(${isFa ? canvasW - 56 : 36}, ${canvasH - 35})">
-    <rect x="0" y="0" width="18" height="18" rx="4" fill="none" stroke="${palette.subText}" stroke-width="1.4" />
-    <path d="M5.8 12.6L9 5.4L12.2 12.6M7 10.4H11" stroke="${palette.subText}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <!-- Subtle Footer — vertically centered inside the 44px footer band and clipped safely -->
+  <line x1="${frameInset}" y1="${footerDividerY}" x2="${canvasW - frameInset}" y2="${footerDividerY}" stroke="${palette.divider}" stroke-width="1" />
+  <g clip-path="url(#footer-clip)">
+    <g transform="translate(${isFa ? canvasW - 54 : 36}, ${footerCenterY - 9})">
+      <rect x="0" y="0" width="18" height="18" rx="4" fill="none" stroke="${palette.subText}" stroke-width="1.4" />
+      <path d="M5.8 12.6L9 5.4L12.2 12.6M7 10.4H11" stroke="${palette.subText}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    </g>
+    <text x="${isFa ? canvasW - 62 : 62}" y="${footerCenterY}" ${dirAttr} text-anchor="${isFa ? "end" : "start"}" dominant-baseline="central" font-family="${fontFamily}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
   </g>
-  <text x="${isFa ? canvasW - 64 : 62}" y="${canvasH - 22}" text-anchor="${isFa ? "end" : "start"}" font-family="${fontFamily}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
 </svg>`;
 
   return { svg, width: canvasW, height: canvasH };

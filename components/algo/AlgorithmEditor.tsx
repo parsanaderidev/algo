@@ -17,7 +17,7 @@ import {
 import { useLanguage } from "@/components/LanguageProvider";
 import { CustomSelect, type CustomSelectOption } from "@/components/ui/CustomSelect";
 import { createId } from "@/lib/examples";
-import { formatNumber, type Dictionary, type Locale } from "@/lib/i18n";
+import { formatBoundaryText, formatNumber, type Dictionary, type Locale } from "@/lib/i18n";
 import { STEP_TYPES, type AlgorithmStep, type StepType } from "@/types/algo";
 
 interface AlgorithmEditorProps {
@@ -130,7 +130,7 @@ const AlgorithmStepRow = memo(function AlgorithmStepRow({
           id={`step-text-${step.id}`}
           type="text"
           dir={locale === "fa" ? "rtl" : "auto"}
-          value={step.text}
+          value={formatBoundaryText(step.type, step.text, locale)}
           onChange={(e) => onTextChange(step.id, e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={meta.placeholder}
@@ -321,7 +321,7 @@ export function AlgorithmEditor({
   const handleCopyText = async () => {
     const lines = steps.map(
       (step, index) =>
-        `${formatNumber(index + 1, locale)}. ${step.text.trim() || t.stepTypes[step.type].label}`,
+        `${formatNumber(index + 1, locale)}. ${formatBoundaryText(step.type, step.text.trim(), locale) || t.stepTypes[step.type].label}`,
     );
     try {
       await navigator.clipboard.writeText(lines.join("\n"));

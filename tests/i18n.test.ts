@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DICTIONARIES, localizeEdgeLabel, toPersianDigits } from "@/lib/i18n";
+import {
+  DICTIONARIES,
+  formatBoundaryText,
+  localizeEdgeLabel,
+  toPersianDigits,
+} from "@/lib/i18n";
 
 describe("i18n", () => {
   it("converts ASCII digits to Persian numerals", () => {
@@ -22,5 +27,13 @@ describe("i18n", () => {
     );
     expect(DICTIONARIES.fa.brandName).toBe("الگو");
     expect(DICTIONARIES.en.brandName).toBe("Algo");
+  });
+
+  it("localizes untouched Start/End boundary text without altering custom user text", () => {
+    expect(formatBoundaryText("start", "Start", "fa")).toBe("شروع");
+    expect(formatBoundaryText("end", "End", "fa")).toBe("پایان");
+    expect(formatBoundaryText("start", "شروع", "en")).toBe("Start");
+    expect(formatBoundaryText("end", "پایان", "en")).toBe("End");
+    expect(formatBoundaryText("start", "Begin program", "fa")).toBe("Begin program");
   });
 });
