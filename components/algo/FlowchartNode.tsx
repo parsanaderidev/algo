@@ -1,10 +1,12 @@
 "use client";
 
+import { memo } from "react";
 import { NODE_DIMENSIONS, getPortPoint, type Side } from "@/lib/flowchart-layout";
 import type { FlowNode } from "@/types/algo";
 
 interface FlowchartNodeProps {
   node: FlowNode;
+  ariaLabel: string;
   isSelected: boolean;
   isConnectSource: boolean;
   isConnecting: boolean;
@@ -42,8 +44,9 @@ function wrapText(text: string, maxChars: number): string[] {
 
 const PORT_SIDES: Side[] = ["top", "right", "bottom", "left"];
 
-export function FlowchartNode({
+export const FlowchartNode = memo(function FlowchartNode({
   node,
+  ariaLabel,
   isSelected,
   isConnectSource,
   isConnecting,
@@ -136,7 +139,7 @@ export function FlowchartNode({
     <g
       role="button"
       tabIndex={0}
-      aria-label={`${node.type} node: ${node.text}`}
+      aria-label={ariaLabel}
       onPointerDown={(e) => onPointerDown(e, node)}
       onClick={(e) => {
         e.stopPropagation();
@@ -218,4 +221,4 @@ export function FlowchartNode({
         })}
     </g>
   );
-}
+});

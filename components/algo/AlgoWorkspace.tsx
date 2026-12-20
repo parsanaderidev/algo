@@ -1,12 +1,25 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { GitBranch, ListOrdered } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
+import { AlgorithmEditor } from "@/components/algo/AlgorithmEditor";
+import { DocumentBar } from "@/components/algo/DocumentBar";
+import { FlowchartCanvas } from "@/components/algo/FlowchartCanvas";
 import {
   STARTER_ALGORITHMS,
   cloneStarterDocument,
   createEmptyDocument,
 } from "@/lib/examples";
+import {
+  canRedo as canRedoStack,
+  canUndo as canUndoStack,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryStack,
+} from "@/lib/history";
 import {
   getWorkspaceServerSnapshot,
   getWorkspaceSnapshot,
@@ -20,49 +33,140 @@ import type {
   FlowEdge,
   FlowNode,
 } from "@/types/algo";
-import { AlgorithmEditor } from "@/components/algo/AlgorithmEditor";
-import { DocumentBar } from "@/components/algo/DocumentBar";
-import { FlowchartCanvas } from "@/components/algo/FlowchartCanvas";
 
 type Mode = "algorithm" | "flowchart";
 
 export function AlgoWorkspace() {
+  const { t } = useLanguage();
   const { documents, activeId } = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceSnapshot,
     getWorkspaceServerSnapshot,
   );
   const [mode, setMode] = useState<Mode>("algorithm");
+  const [historyByDoc, setHistoryByDoc] = useState<
+    Record<string, HistoryStack<Pick<AlgorithmDocument, "steps" | "nodes" | "edges">>>
+  >({});
 
   const activeDoc =
     documents.find((doc) => doc.id === activeId) ?? documents[0];
 
-  if (!activeDoc) return null;
+  const getDocHistory = useCallback(
+    (doc: AlgorithmDocument) =>
+      historyByDoc[doc.id] ??
+      createHistory({ steps: doc.steps, nodes: doc.nodes, edges: doc.edges }),
+    [historyByDoc],
+  );
 
-  const updateActiveDoc = (
-    updater: (doc: AlgorithmDocument) => AlgorithmDocument,
-  ) => {
+  const commitDocContent = useCallback(
+    (
+      doc: AlgorithmDocument,
+      nextContent: Pick<AlgorithmDocument, "steps" | "nodes" | "edges">,
+    ) => {
+      setHistoryByDoc((prev) => {
+        const current =
+          prev[doc.id] ??
+          createHistory({ steps: doc.steps, nodes: doc.nodes, edges: doc.edges });
+        return {
+          ...prev,
+          [doc.id]: pushHistory(current, nextContent),
+        };
+      });
+      updateWorkspace((prev) => ({
+        ...prev,
+        documents: prev.documents.map((item) =>
+          item.id === doc.id
+            ? { ...item, ...nextContent, updatedAt: Date.now() }
+            : item,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleUndo = useCallback(() => {
+    if (!activeDoc) return;
+    const current = getDocHistory(activeDoc);
+    if (!canUndoStack(current)) return;
+    const undone = undoHistory(current);
+    setHistoryByDoc((prev) => ({ ...prev, [activeDoc.id]: undone }));
     updateWorkspace((prev) => ({
       ...prev,
-      documents: prev.documents.map((doc) =>
-        doc.id === activeDoc.id
-          ? { ...updater(doc), updatedAt: Date.now() }
-          : doc,
+      documents: prev.documents.map((item) =>
+        item.id === activeDoc.id
+          ? { ...item, ...undone.present, updatedAt: Date.now() }
+          : item,
       ),
     }));
-  };
+  }, [activeDoc, getDocHistory]);
+
+  const handleRedo = useCallback(() => {
+    if (!activeDoc) return;
+    const current = getDocHistory(activeDoc);
+    if (!canRedoStack(current)) return;
+    const redone = redoHistory(current);
+    setHistoryByDoc((prev) => ({ ...prev, [activeDoc.id]: redone }));
+    updateWorkspace((prev) => ({
+      ...prev,
+      documents: prev.documents.map((item) =>
+        item.id === activeDoc.id
+          ? { ...item, ...redone.present, updatedAt: Date.now() }
+          : item,
+      ),
+    }));
+  }, [activeDoc, getDocHistory]);
+
+  // Global keyboard shortcuts for Undo / Redo (when not typing inside native inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
+
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        (e.key.toLowerCase() === "z" && e.shiftKey) ||
+        e.key.toLowerCase() === "y"
+      ) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleRedo, handleUndo]);
+
+  if (!activeDoc) return null;
+
+  const activeHistory = getDocHistory(activeDoc);
+  const canUndo = canUndoStack(activeHistory);
+  const canRedo = canRedoStack(activeHistory);
 
   const handleStepsChange = (steps: AlgorithmStep[]) => {
-    updateActiveDoc((doc) => ({ ...doc, steps }));
+    commitDocContent(activeDoc, {
+      steps,
+      nodes: activeDoc.nodes,
+      edges: activeDoc.edges,
+    });
   };
 
   const handleFlowchartChange = (nodes: FlowNode[], edges: FlowEdge[]) => {
-    updateActiveDoc((doc) => ({ ...doc, nodes, edges }));
+    commitDocContent(activeDoc, {
+      steps: activeDoc.steps,
+      nodes,
+      edges,
+    });
   };
 
   const handleGenerateFlowchart = () => {
     const { nodes, edges } = generateFlowchartFromSteps(activeDoc.steps);
-    updateActiveDoc((doc) => ({ ...doc, nodes, edges }));
+    commitDocContent(activeDoc, {
+      steps: activeDoc.steps,
+      nodes,
+      edges,
+    });
     setMode("flowchart");
   };
 
@@ -72,7 +176,9 @@ export function AlgoWorkspace() {
 
   const handleCreateDocument = () => {
     updateWorkspace((prev) => {
-      const empty = createEmptyDocument(`Algorithm ${prev.documents.length + 1}`);
+      const empty = createEmptyDocument(
+        t.defaultUntitled(prev.documents.length + 1),
+      );
       return {
         documents: [empty, ...prev.documents],
         activeId: empty.id,
@@ -120,10 +226,10 @@ export function AlgoWorkspace() {
       {/* Compact hero matching Radix */}
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-          Write algorithms and flowcharts.
+          {t.headline}
         </h1>
         <p className="text-sm text-[var(--text-secondary)] sm:text-base">
-          A minimal workspace for pseudocode steps and standard flowcharts.
+          {t.subtitle}
         </p>
       </div>
 
@@ -132,7 +238,7 @@ export function AlgoWorkspace() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
             role="tablist"
-            aria-label="Editor mode"
+            aria-label={t.editorModeAria}
             className="inline-flex w-fit items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1"
           >
             <button
@@ -147,7 +253,7 @@ export function AlgoWorkspace() {
               }`}
             >
               <ListOrdered className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>Algorithm</span>
+              <span>{t.modeAlgorithm}</span>
             </button>
             <button
               type="button"
@@ -161,7 +267,7 @@ export function AlgoWorkspace() {
               }`}
             >
               <GitBranch className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>Flowchart</span>
+              <span>{t.modeFlowchart}</span>
             </button>
           </div>
 
@@ -181,14 +287,22 @@ export function AlgoWorkspace() {
         {mode === "algorithm" ? (
           <AlgorithmEditor
             steps={activeDoc.steps}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
             onChange={handleStepsChange}
             onGenerateFlowchart={handleGenerateFlowchart}
           />
         ) : (
           <FlowchartCanvas
-            title={activeDoc.title}
+            title={t.exampleTitles[activeDoc.id] ?? activeDoc.title}
             nodes={activeDoc.nodes}
             edges={activeDoc.edges}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
             onChange={handleFlowchartChange}
           />
         )}
@@ -196,7 +310,9 @@ export function AlgoWorkspace() {
 
       {/* Starter examples matching Radix */}
       <div className="flex flex-wrap items-center gap-2 px-1">
-        <span className="text-xs text-[var(--text-muted)]">Examples:</span>
+        <span className="text-xs text-[var(--text-muted)]">
+          {t.examplesLabel}
+        </span>
         {STARTER_ALGORITHMS.map((starter) => {
           const isActive =
             activeDoc.id === starter.id || activeDoc.title === starter.title;
@@ -212,7 +328,7 @@ export function AlgoWorkspace() {
                   : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {starter.title}
+              {t.exampleTitles[starter.id] ?? starter.title}
             </button>
           );
         })}

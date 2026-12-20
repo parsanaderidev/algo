@@ -191,3 +191,107 @@ export function getFlowBounds(doc: Pick<AlgorithmDocument, "nodes">): {
     height: maxY - minY,
   };
 }
+
+/**
+ * Clean hierarchical BFS auto-layout for arbitrarily large flowcharts.
+ * Places Start/root nodes at the top, spreads siblings evenly across X,
+ * and stacks levels vertically with generous spacing so connectors stay readable.
+ */
+export function autoLayoutFlowchart<
+  N extends { id: string; type: FlowNodeType; x: number; y: number },
+  E extends { from: string; to: string },
+>(nodes: N[], edges: E[]): N[] {
+  if (nodes.length === 0) return nodes;
+
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const outgoing = new Map<string, string[]>();
+  const inDegree = new Map<string, number>();
+
+  for (const node of nodes) {
+    outgoing.set(node.id, []);
+    inDegree.set(node.id, 0);
+  }
+
+  for (const edge of edges) {
+    if (!nodeMap.has(edge.from) || !nodeMap.has(edge.to)) continue;
+    outgoing.get(edge.from)!.push(edge.to);
+    inDegree.set(edge.to, (inDegree.get(edge.to) ?? 0) + 1);
+  }
+
+  const startNode = nodes.find((n) => n.type === "start");
+  const roots = [
+    ...(startNode ? [startNode.id] : []),
+    ...nodes
+      .filter((n) => n.id !== startNode?.id && (inDegree.get(n.id) ?? 0) === 0)
+      .map((n) => n.id),
+  ];
+
+  if (roots.length === 0) {
+    roots.push(nodes[0].id);
+  }
+
+  const levelById = new Map<string, number>();
+  const queue: string[] = [];
+
+  for (const rootId of roots) {
+    if (!levelById.has(rootId)) {
+      levelById.set(rootId, 0);
+      queue.push(rootId);
+    }
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const currentLevel = levelById.get(current) ?? 0;
+    for (const nextId of outgoing.get(current) ?? []) {
+      if (!levelById.has(nextId)) {
+        levelById.set(nextId, currentLevel + 1);
+        queue.push(nextId);
+      }
+    }
+  }
+
+  // Place disconnected nodes after the deepest level
+  let maxLevel = 0;
+  for (const lvl of levelById.values()) {
+    if (lvl > maxLevel) maxLevel = lvl;
+  }
+  for (const node of nodes) {
+    if (!levelById.has(node.id)) {
+      maxLevel += 1;
+      levelById.set(node.id, maxLevel);
+    }
+  }
+
+  const levels = new Map<number, N[]>();
+  for (const node of nodes) {
+    const lvl = levelById.get(node.id) ?? 0;
+    if (!levels.has(lvl)) levels.set(lvl, []);
+    levels.get(lvl)!.push(node);
+  }
+
+  const centerX = 360;
+  const colGap = 220;
+  const rowGap = 104;
+  const startY = 55;
+
+  const positions = new Map<string, { x: number; y: number }>();
+  const sortedLevels = [...levels.keys()].sort((a, b) => a - b);
+
+  for (const lvl of sortedLevels) {
+    const row = levels.get(lvl)!;
+    const totalWidth = (row.length - 1) * colGap;
+    const y = startY + lvl * rowGap;
+    row.forEach((node, idx) => {
+      positions.set(node.id, {
+        x: Math.round(centerX - totalWidth / 2 + idx * colGap),
+        y,
+      });
+    });
+  }
+
+  return nodes.map((node) => {
+    const pos = positions.get(node.id);
+    return pos ? { ...node, x: pos.x, y: pos.y } : node;
+  });
+}
