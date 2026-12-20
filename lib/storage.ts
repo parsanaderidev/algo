@@ -1,4 +1,4 @@
-import { STARTER_ALGORITHMS } from "@/lib/examples";
+import { createEmptyDocument } from "@/lib/examples";
 import type { AlgorithmDocument } from "@/types/algo";
 
 export const STORAGE_KEY = "algo-documents-v1";
@@ -20,16 +20,38 @@ function isValidDocument(value: unknown): value is AlgorithmDocument {
   );
 }
 
+function getPreferredFirstLocale(): "en" | "fa" {
+  if (typeof window === "undefined") return "en";
+  try {
+    return localStorage.getItem("algo-lang") === "fa" ? "fa" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+/**
+ * Creates a clean initial workspace for first-time visitors:
+ * "Algorithm 1" (EN) or "الگوریتم ۱" (FA).
+ */
+export function createFirstVisitDocuments(locale: "en" | "fa" = "en"): AlgorithmDocument[] {
+  const title = locale === "fa" ? "الگوریتم ۱" : "Algorithm 1";
+  const doc = createEmptyDocument(title);
+  doc.id = "initial-algorithm-1";
+  if (locale === "fa") {
+    doc.steps = doc.steps.map((s) => ({
+      ...s,
+      text: s.type === "start" ? "شروع" : s.type === "end" ? "پایان" : s.text,
+    }));
+    doc.nodes = doc.nodes.map((n) => ({
+      ...n,
+      text: n.type === "start" ? "شروع" : n.type === "end" ? "پایان" : n.text,
+    }));
+  }
+  return [doc];
+}
+
 export function getInitialDocuments(): AlgorithmDocument[] {
-  const now = Date.now();
-  return STARTER_ALGORITHMS.map((item, idx) => ({
-    id: item.id,
-    title: item.title,
-    steps: item.steps.map((s) => ({ ...s })),
-    nodes: item.nodes.map((n) => ({ ...n })),
-    edges: item.edges.map((e) => ({ ...e })),
-    updatedAt: now - idx * 1000,
-  }));
+  return createFirstVisitDocuments("en");
 }
 
 export function loadDocuments(): AlgorithmDocument[] {
@@ -39,13 +61,20 @@ export function loadDocuments(): AlgorithmDocument[] {
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return getInitialDocuments();
+    if (!raw) {
+      return createFirstVisitDocuments(getPreferredFirstLocale());
+    }
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return getInitialDocuments();
+    if (!Array.isArray(parsed)) {
+      return createFirstVisitDocuments(getPreferredFirstLocale());
+    }
+    // Preserve existing user documents safely without overwriting
     const valid = parsed.filter(isValidDocument);
-    return valid.length > 0 ? valid : getInitialDocuments();
+    return valid.length > 0
+      ? valid
+      : createFirstVisitDocuments(getPreferredFirstLocale());
   } catch {
-    return getInitialDocuments();
+    return createFirstVisitDocuments(getPreferredFirstLocale());
   }
 }
 
@@ -71,6 +100,15 @@ export function loadActiveDocumentId(documents: AlgorithmDocument[]): string {
     // ignore storage errors
   }
   return documents[0]?.id ?? "";
+}
+
+export function saveActiveDocumentId(id: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(ACTIVE_DOC_KEY, id);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export interface WorkspaceState {
@@ -132,13 +170,4 @@ export function updateWorkspace(
   saveDocuments(next.documents);
   saveActiveDocumentId(next.activeId);
   emitChange();
-}
-
-export function saveActiveDocumentId(id: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(ACTIVE_DOC_KEY, id);
-  } catch {
-    // ignore storage errors
-  }
 }

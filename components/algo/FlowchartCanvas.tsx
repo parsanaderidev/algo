@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Download,
+  Image as ImageIcon,
   LayoutGrid,
   Maximize2,
   Plus,
@@ -16,9 +17,16 @@ import { FlowchartInspector } from "@/components/algo/FlowchartInspector";
 import { FlowchartNode } from "@/components/algo/FlowchartNode";
 import { createId } from "@/lib/examples";
 import {
+  downloadFlowchartPng,
+  downloadFlowchartSvg,
+} from "@/lib/flowchart-export";
+import {
   autoLayoutFlowchart,
   buildEdgePath,
+  buildPreviewPath,
   getFlowBounds,
+  getPortPoint,
+  type Side,
 } from "@/lib/flowchart-layout";
 import { formatNumber, localizeEdgeLabel } from "@/lib/i18n";
 import {
@@ -30,6 +38,7 @@ import {
 
 interface FlowchartCanvasProps {
   title: string;
+  description?: string;
   nodes: FlowNode[];
   edges: FlowEdge[];
   canUndo: boolean;
@@ -46,8 +55,17 @@ function snap(value: number): number {
   return Math.round(value / GRID_SIZE) * GRID_SIZE;
 }
 
+function getIsDarkTheme(): boolean {
+  if (typeof document === "undefined") return false;
+  const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content");
+  if (meta === "dark") return true;
+  if (meta === "light") return false;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+}
+
 export function FlowchartCanvas({
   title,
+  description,
   nodes,
   edges,
   canUndo,
@@ -63,6 +81,13 @@ export function FlowchartCanvas({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectingFromId, setConnectingFromId] = useState<string | null>(null);
+  const [hoverTargetId, setHoverTargetId] = useState<string | null>(null);
+  const [dragConnect, setDragConnect] = useState<{
+    fromId: string;
+    fromSide: Side;
+    x: number;
+    y: number;
+  } | null>(null);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({
     x: null,
     y: null,
@@ -70,6 +95,7 @@ export function FlowchartCanvas({
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isExporting, setIsExporting] = useState(false);
 
   const dragState = useRef<
     | {
@@ -86,6 +112,11 @@ export function FlowchartCanvas({
         startY: number;
         origPanX: number;
         origPanY: number;
+      }
+    | {
+        mode: "connect";
+        fromId: string;
+        fromSide: Side;
       }
     | null
   >(null);
@@ -105,24 +136,60 @@ export function FlowchartCanvas({
     ? edges.find((edge) => edge.id === selectedEdgeId) ?? null
     : null;
 
-  const clientToWorld = (clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    if (!svg) return { x: 0, y: 0 };
-    const rect = svg.getBoundingClientRect();
-    const scaleX = 720 / rect.width;
-    const scaleY = 560 / rect.height;
-    return {
-      x: ((clientX - rect.left) * scaleX - pan.x) / zoom,
-      y: ((clientY - rect.top) * scaleY - pan.y) / zoom,
-    };
-  };
+  const clientToWorld = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return { x: 0, y: 0 };
+      const rect = svg.getBoundingClientRect();
+      const scaleX = 720 / rect.width;
+      const scaleY = 560 / rect.height;
+      return {
+        x: ((clientX - rect.left) * scaleX - pan.x) / zoom,
+        y: ((clientY - rect.top) * scaleY - pan.y) / zoom,
+      };
+    },
+    [pan.x, pan.y, zoom],
+  );
+
+  const commitEdge = useCallback(
+    (fromId: string, toId: string, fromSide?: Side, toSide?: Side) => {
+      if (fromId === toId) return;
+      const exists = edges.some(
+        (edge) => edge.from === fromId && edge.to === toId,
+      );
+      if (exists) return;
+
+      const fromNode = nodeMap.get(fromId);
+      let label: string | undefined;
+      if (fromNode?.type === "condition") {
+        const hasYes = edges.some(
+          (e) =>
+            e.from === fromId && (e.label === "Yes" || e.label === "بله"),
+        );
+        label = hasYes ? "No" : "Yes";
+      }
+
+      const newEdge: FlowEdge = {
+        id: createId("edge"),
+        from: fromId,
+        to: toId,
+        label,
+        fromSide,
+        toSide,
+      };
+      onChange(nodes, [...edges, newEdge]);
+      setSelectedEdgeId(newEdge.id);
+      setSelectedNodeId(null);
+    },
+    [edges, nodeMap, nodes, onChange],
+  );
 
   const handleAddNode = (type: FlowNodeType) => {
     const baseNode = selectedNode ?? nodes[nodes.length - 1];
     const x = baseNode ? snap(baseNode.x + 20) : 360;
-    const y = baseNode ? snap(baseNode.y + 95) : 120;
+    const y = baseNode ? snap(baseNode.y + 98) : 120;
     const clampedX = Math.max(90, Math.min(630, x));
-    const clampedY = Math.max(50, Math.min(1200, y));
+    const clampedY = Math.max(50, Math.min(1600, y));
 
     const newNode: FlowNode = {
       id: createId("node"),
@@ -195,48 +262,77 @@ export function FlowchartCanvas({
     [connectingFromId],
   );
 
-  const handlePortClick = useCallback(
-    (targetNodeId: string) => {
-      if (!connectingFromId) {
-        setConnectingFromId(targetNodeId);
-        setSelectedNodeId(targetNodeId);
-        setSelectedEdgeId(null);
-        return;
-      }
+  // Start drag-to-connect from ANY of the 4 stable handles
+  const handleHandlePointerDown = useCallback(
+    (e: React.PointerEvent<SVGGElement>, node: FlowNode, side: Side) => {
+      e.stopPropagation();
+      const startPt = getPortPoint(node, side);
+      dragState.current = {
+        mode: "connect",
+        fromId: node.id,
+        fromSide: side,
+      };
+      setDragConnect({
+        fromId: node.id,
+        fromSide: side,
+        x: startPt.x,
+        y: startPt.y,
+      });
+      setConnectingFromId(node.id);
+      setSelectedNodeId(node.id);
+      setSelectedEdgeId(null);
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    },
+    [],
+  );
 
-      if (connectingFromId === targetNodeId) {
+  const handleNodePointerEnter = useCallback((nodeId: string) => {
+    setHoverTargetId(nodeId);
+  }, []);
+
+  const handleNodePointerLeave = useCallback((nodeId: string) => {
+    setHoverTargetId((prev) => (prev === nodeId ? null : prev));
+  }, []);
+
+  const handleNodePointerDown = useCallback(
+    (e: React.PointerEvent<SVGGElement>, node: FlowNode) => {
+      e.stopPropagation();
+      // If user clicked the Inspector "Connect" button earlier, clicking a target completes it
+      if (connectingFromId && connectingFromId !== node.id && !dragConnect) {
+        commitEdge(connectingFromId, node.id);
         setConnectingFromId(null);
         return;
       }
 
-      const exists = edges.some(
-        (edge) => edge.from === connectingFromId && edge.to === targetNodeId,
-      );
-      if (!exists) {
-        const fromNode = nodeMap.get(connectingFromId);
-        let label: string | undefined;
-        if (fromNode?.type === "condition") {
-          const hasYes = edges.some(
-            (e) =>
-              e.from === connectingFromId &&
-              (e.label === "Yes" || e.label === "بله"),
-          );
-          label = hasYes ? "No" : "Yes";
-        }
-        const newEdge: FlowEdge = {
-          id: createId("edge"),
-          from: connectingFromId,
-          to: targetNodeId,
-          label,
-        };
-        onChange(nodes, [...edges, newEdge]);
-        setSelectedEdgeId(newEdge.id);
-        setSelectedNodeId(null);
-      }
-      setConnectingFromId(null);
+      const world = clientToWorld(e.clientX, e.clientY);
+      dragState.current = {
+        mode: "node",
+        nodeId: node.id,
+        startX: world.x,
+        startY: world.y,
+        origX: node.x,
+        origY: node.y,
+      };
+      setSelectedNodeId(node.id);
+      setSelectedEdgeId(null);
+      svgRef.current?.setPointerCapture?.(e.pointerId);
     },
-    [connectingFromId, edges, nodeMap, nodes, onChange],
+    [clientToWorld, commitEdge, connectingFromId, dragConnect],
   );
+
+  const handleSelectNode = useCallback((id: string) => {
+    setSelectedNodeId(id);
+    setSelectedEdgeId(null);
+  }, []);
+
+  const handleDoubleClickNode = useCallback((id: string) => {
+    setSelectedNodeId(id);
+    setSelectedEdgeId(null);
+    window.setTimeout(() => {
+      inspectorInputRef.current?.focus();
+      inspectorInputRef.current?.select();
+    }, 0);
+  }, []);
 
   const handleUpdateEdgeLabel = useCallback(
     (id: string, label: string) => {
@@ -261,48 +357,12 @@ export function FlowchartCanvas({
     [edges, nodes, onChange, selectedEdgeId],
   );
 
-  const handleNodePointerDown = useCallback(
-    (e: React.PointerEvent<SVGGElement>, node: FlowNode) => {
-      if (connectingFromId && connectingFromId !== node.id) {
-        return;
-      }
-      e.stopPropagation();
-      const world = clientToWorld(e.clientX, e.clientY);
-      dragState.current = {
-        mode: "node",
-        nodeId: node.id,
-        startX: world.x,
-        startY: world.y,
-        origX: node.x,
-        origY: node.y,
-      };
-      setSelectedNodeId(node.id);
-      setSelectedEdgeId(null);
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [connectingFromId, pan.x, pan.y, zoom],
-  );
-
-  const handleSelectNode = useCallback((id: string) => {
-    setSelectedNodeId(id);
-    setSelectedEdgeId(null);
-  }, []);
-
-  const handleDoubleClickNode = useCallback((id: string) => {
-    setSelectedNodeId(id);
-    setSelectedEdgeId(null);
-    window.setTimeout(() => {
-      inspectorInputRef.current?.focus();
-      inspectorInputRef.current?.select();
-    }, 0);
-  }, []);
-
   const handleCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.target !== svgRef.current) return;
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectingFromId(null);
+    setDragConnect(null);
     dragState.current = {
       mode: "pan",
       startX: e.clientX,
@@ -317,12 +377,22 @@ export function FlowchartCanvas({
     const state = dragState.current;
     if (!state) return;
 
+    if (state.mode === "connect") {
+      const world = clientToWorld(e.clientX, e.clientY);
+      setDragConnect({
+        fromId: state.fromId,
+        fromSide: state.fromSide,
+        x: world.x,
+        y: world.y,
+      });
+      return;
+    }
+
     if (state.mode === "node") {
       const world = clientToWorld(e.clientX, e.clientY);
       let nextX = snap(state.origX + (world.x - state.startX));
       let nextY = snap(state.origY + (world.y - state.startY));
 
-      // Compute alignment guides against other nodes
       let guideX: number | null = null;
       let guideY: number | null = null;
       for (const other of nodes) {
@@ -358,7 +428,27 @@ export function FlowchartCanvas({
     });
   };
 
-  const handleCanvasPointerUp = () => {
+  const handleCanvasPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const state = dragState.current;
+    if (state?.mode === "connect") {
+      // Hit-test exact node under release coordinates (works even with pointer capture!)
+      const elementUnder = document.elementFromPoint(e.clientX, e.clientY);
+      const nodeEl = elementUnder?.closest("[data-node-id]");
+      const portEl = elementUnder?.closest("[data-port-node]");
+      const targetNodeId =
+        portEl?.getAttribute("data-port-node") ??
+        nodeEl?.getAttribute("data-node-id") ??
+        hoverTargetId;
+      const targetSide =
+        (portEl?.getAttribute("data-port-side") as Side | null) ?? undefined;
+
+      if (targetNodeId && targetNodeId !== state.fromId) {
+        commitEdge(state.fromId, targetNodeId, state.fromSide, targetSide);
+      }
+      setDragConnect(null);
+      setConnectingFromId(null);
+    }
+
     dragState.current = null;
     if (guides.x !== null || guides.y !== null) {
       setGuides({ x: null, y: null });
@@ -397,78 +487,31 @@ export function FlowchartCanvas({
   };
 
   const handleExportSvg = () => {
-    const bounds = getFlowBounds({ nodes });
-    const pad = 56;
-    const vx = Math.floor(bounds.minX - pad);
-    const vy = Math.floor(bounds.minY - pad);
-    const vw = Math.ceil(bounds.width + pad * 2);
-    const vh = Math.ceil(bounds.height + pad * 2);
-    const exportFont =
-      locale === "fa"
-        ? "Peyda, Vazirmatn, sans-serif"
-        : "ui-monospace, SFMono-Regular, monospace";
+    downloadFlowchartSvg({
+      title,
+      description,
+      nodes,
+      edges,
+      locale,
+      isDark: getIsDarkTheme(),
+    });
+  };
 
-    const escapeXml = (str: string) =>
-      str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const edgeMarkup = edges
-      .map((edge) => {
-        const from = nodeMap.get(edge.from);
-        const to = nodeMap.get(edge.to);
-        if (!from || !to) return "";
-        const displayLabel = localizeEdgeLabel(edge.label, locale);
-        const { d, labelPoint } = buildEdgePath(from, to, displayLabel);
-        const pillW = Math.max(36, displayLabel.length * 8 + 16);
-        const label = displayLabel
-          ? `<rect x="${labelPoint.x - pillW / 2}" y="${labelPoint.y - 10}" width="${pillW}" height="20" rx="4" fill="#ffffff" stroke="#e5e5e5" /><text x="${labelPoint.x}" y="${labelPoint.y + 4}" text-anchor="middle" font-family="${exportFont}" font-size="11" fill="#525252">${escapeXml(displayLabel)}</text>`
-          : "";
-        return `<path d="${d}" fill="none" stroke="#525252" stroke-width="1.5" marker-end="url(#arrow)" />${label}`;
-      })
-      .join("");
-
-    const nodeMarkup = nodes
-      .map((node) => {
-        const text = escapeXml(node.text);
-        if (node.type === "start" || node.type === "end") {
-          return `<rect x="${node.x - 66}" y="${node.y - 24}" width="132" height="48" rx="24" fill="#ffffff" stroke="#171717" stroke-width="1.5" /><text x="${node.x}" y="${node.y + 4}" text-anchor="middle" font-family="${exportFont}" font-size="12" fill="#171717">${text}</text>`;
-        }
-        if (node.type === "io") {
-          const pts = `${node.x - 66},${node.y - 26} ${node.x + 82},${node.y - 26} ${node.x + 66},${node.y + 26} ${node.x - 82},${node.y + 26}`;
-          return `<polygon points="${pts}" fill="#ffffff" stroke="#171717" stroke-width="1.5" stroke-linejoin="round" /><text x="${node.x}" y="${node.y + 4}" text-anchor="middle" font-family="${exportFont}" font-size="12" fill="#171717">${text}</text>`;
-        }
-        if (node.type === "condition") {
-          const pts = `${node.x},${node.y - 42} ${node.x + 84},${node.y} ${node.x},${node.y + 42} ${node.x - 84},${node.y}`;
-          return `<polygon points="${pts}" fill="#ffffff" stroke="#171717" stroke-width="1.5" stroke-linejoin="round" /><text x="${node.x}" y="${node.y + 4}" text-anchor="middle" font-family="${exportFont}" font-size="12" fill="#171717">${text}</text>`;
-        }
-        return `<rect x="${node.x - 80}" y="${node.y - 26}" width="160" height="52" rx="6" fill="#ffffff" stroke="#171717" stroke-width="1.5" /><text x="${node.x}" y="${node.y + 4}" text-anchor="middle" font-family="${exportFont}" font-size="12" fill="#171717">${text}</text>`;
-      })
-      .join("");
-
-    const svgDoc = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}">
-  <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#ffffff" />
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#525252" />
-    </marker>
-  </defs>
-  ${edgeMarkup}
-  ${nodeMarkup}
-</svg>`;
-
-    const blob = new Blob([svgDoc], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${title.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, "-") || "flowchart"}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  const handleExportPng = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      await downloadFlowchartPng({
+        title,
+        description,
+        nodes,
+        edges,
+        locale,
+        isDark: getIsDarkTheme(),
+      });
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -493,6 +536,7 @@ export function FlowchartCanvas({
 
     if (e.key === "Escape") {
       setConnectingFromId(null);
+      setDragConnect(null);
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
       return;
@@ -516,13 +560,19 @@ export function FlowchartCanvas({
     }
   };
 
+  const previewSource = dragConnect ? nodeMap.get(dragConnect.fromId) : null;
+  const previewStart =
+    previewSource && dragConnect
+      ? getPortPoint(previewSource, dragConnect.fromSide)
+      : null;
+
   return (
     <section
       aria-label={t.flowchartAria}
       onKeyDown={handleKeyDown}
       className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-5"
     >
-      {/* Top toolbar: add shapes + view controls */}
+      {/* Top toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="me-0.5 text-xs text-[var(--text-muted)]">
@@ -578,7 +628,7 @@ export function FlowchartCanvas({
           >
             <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
-          <span className="w-11 text-center font-mono text-[11px] text-[var(--text-muted)]">
+          <span className="w-11 text-center text-[11px] text-[var(--text-muted)] tabular-nums">
             {formatNumber(Math.round(zoom * 100), locale)}%
           </span>
           <button
@@ -613,11 +663,22 @@ export function FlowchartCanvas({
           </button>
           <button
             type="button"
+            onClick={handleExportPng}
+            disabled={nodes.length === 0 || isExporting}
+            aria-label="PNG"
+            title={locale === "fa" ? "خروجی PNG با کیفیت بالا" : "Export PNG"}
+            className="ms-1 inline-flex h-7 items-center gap-1 rounded-md border border-[var(--accent)] bg-[var(--accent-subtle)] px-2 text-xs font-medium text-[var(--accent)] transition-colors hover:opacity-90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+          >
+            <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span className="hidden sm:inline">PNG</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportSvg}
             disabled={nodes.length === 0}
             aria-label={t.exportSvg}
-            title={t.exportSvg}
-            className="ms-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+            title={locale === "fa" ? "خروجی برداری SVG" : "Export SVG"}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             <span className="hidden sm:inline">{t.exportSvg}</span>
@@ -634,34 +695,35 @@ export function FlowchartCanvas({
           ref={svgRef}
           viewBox="0 0 720 560"
           className="h-[460px] w-full touch-none select-none sm:h-[540px]"
+          style={{ fontFamily: "inherit" }}
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handleCanvasPointerMove}
           onPointerUp={handleCanvasPointerUp}
-          onPointerLeave={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
           onWheel={handleWheel}
         >
           <defs>
             <marker
               id="algo-arrow"
               viewBox="0 0 10 10"
-              refX="9"
+              refX="8.5"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
+              markerWidth="6.5"
+              markerHeight="6.5"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--text-secondary)" />
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--text-secondary)" />
             </marker>
             <marker
               id="algo-arrow-active"
               viewBox="0 0 10 10"
-              refX="9"
+              refX="8.5"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
+              markerWidth="6.5"
+              markerHeight="6.5"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--accent)" />
             </marker>
           </defs>
 
@@ -692,7 +754,7 @@ export function FlowchartCanvas({
               />
             ) : null}
 
-            {/* Connectors */}
+            {/* Connectors — rounded curves with labels centered directly ON the line */}
             {edges.map((edge) => {
               const fromNode = nodeMap.get(edge.from);
               const toNode = nodeMap.get(edge.to);
@@ -702,10 +764,11 @@ export function FlowchartCanvas({
               const { d, labelPoint } = buildEdgePath(
                 fromNode,
                 toNode,
-                displayLabel,
+                edge.fromSide,
+                edge.toSide,
               );
               const isSelected = selectedEdgeId === edge.id;
-              const pillW = Math.max(38, displayLabel.length * 8 + 16);
+              const pillW = Math.max(40, displayLabel.length * 8 + 18);
 
               return (
                 <g
@@ -723,7 +786,9 @@ export function FlowchartCanvas({
                     d={d}
                     fill="none"
                     stroke={isSelected ? "var(--accent)" : "var(--text-secondary)"}
-                    strokeWidth={isSelected ? 2.2 : 1.5}
+                    strokeWidth={isSelected ? 2.1 : 1.6}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                     markerEnd={
                       isSelected ? "url(#algo-arrow-active)" : "url(#algo-arrow)"
                     }
@@ -732,13 +797,13 @@ export function FlowchartCanvas({
                     <g>
                       <rect
                         x={labelPoint.x - pillW / 2}
-                        y={labelPoint.y - 10}
+                        y={labelPoint.y - 10.5}
                         width={pillW}
-                        height={20}
-                        rx={4}
+                        height={21}
+                        rx={6}
                         fill="var(--bg-surface)"
                         stroke={
-                          isSelected ? "var(--accent)" : "var(--border-default)"
+                          isSelected ? "var(--accent)" : "var(--border-hover)"
                         }
                         strokeWidth={1}
                       />
@@ -750,7 +815,12 @@ export function FlowchartCanvas({
                         fill={
                           isSelected ? "var(--accent)" : "var(--text-secondary)"
                         }
-                        className="pointer-events-none select-none font-mono text-[10px] font-medium"
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 500,
+                          fontFamily: "inherit",
+                        }}
+                        className="pointer-events-none select-none"
                       >
                         {displayLabel}
                       </text>
@@ -760,6 +830,24 @@ export function FlowchartCanvas({
               );
             })}
 
+            {/* Live rubber-band connector preview while dragging from a handle */}
+            {dragConnect && previewStart ? (
+              <path
+                d={buildPreviewPath(
+                  previewStart,
+                  { x: dragConnect.x, y: dragConnect.y },
+                  dragConnect.fromSide,
+                )}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth={2}
+                strokeDasharray="5 4"
+                strokeLinecap="round"
+                markerEnd="url(#algo-arrow-active)"
+                pointerEvents="none"
+              />
+            ) : null}
+
             {/* Nodes */}
             {nodes.map((node) => (
               <FlowchartNode
@@ -767,11 +855,20 @@ export function FlowchartCanvas({
                 node={node}
                 ariaLabel={t.nodeAria(t.flowNodeTypes[node.type].label, node.text)}
                 isSelected={selectedNodeId === node.id}
-                isConnectSource={connectingFromId === node.id}
-                isConnecting={Boolean(connectingFromId)}
+                isConnectSource={
+                  connectingFromId === node.id || dragConnect?.fromId === node.id
+                }
+                isConnectTarget={
+                  Boolean(dragConnect) &&
+                  dragConnect?.fromId !== node.id &&
+                  hoverTargetId === node.id
+                }
+                isConnecting={Boolean(connectingFromId || dragConnect)}
                 onPointerDown={handleNodePointerDown}
                 onSelect={handleSelectNode}
-                onPortClick={handlePortClick}
+                onHandlePointerDown={handleHandlePointerDown}
+                onNodePointerEnter={handleNodePointerEnter}
+                onNodePointerLeave={handleNodePointerLeave}
                 onDoubleClick={handleDoubleClickNode}
               />
             ))}

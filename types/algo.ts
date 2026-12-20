@@ -28,11 +28,14 @@ export interface FlowEdge {
   from: string;
   to: string;
   label?: string;
+  fromSide?: "top" | "right" | "bottom" | "left";
+  toSide?: "top" | "right" | "bottom" | "left";
 }
 
 export interface AlgorithmDocument {
   id: string;
   title: string;
+  description?: string;
   steps: AlgorithmStep[];
   nodes: FlowNode[];
   edges: FlowEdge[];

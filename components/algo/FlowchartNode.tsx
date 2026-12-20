@@ -1,23 +1,34 @@
 "use client";
 
-import { memo } from "react";
-import { NODE_DIMENSIONS, getPortPoint, type Side } from "@/lib/flowchart-layout";
+import { memo, useState } from "react";
+import { getNodeDimensions, getPortPoint, type Side } from "@/lib/flowchart-layout";
 import type { FlowNode } from "@/types/algo";
 
 interface FlowchartNodeProps {
   node: FlowNode;
   ariaLabel: string;
   isSelected: boolean;
+  isConnectTarget: boolean;
   isConnectSource: boolean;
   isConnecting: boolean;
   onPointerDown: (e: React.PointerEvent<SVGGElement>, node: FlowNode) => void;
   onSelect: (nodeId: string) => void;
-  onPortClick: (nodeId: string) => void;
+  onHandlePointerDown: (
+    e: React.PointerEvent<SVGGElement>,
+    node: FlowNode,
+    side: Side,
+  ) => void;
+  onNodePointerEnter: (nodeId: string) => void;
+  onNodePointerLeave: (nodeId: string) => void;
   onDoubleClick: (nodeId: string) => void;
 }
 
 function wrapText(text: string, maxChars: number): string[] {
   const trimmed = text.trim() || " ";
+  const explicitLines = trimmed.split(/\n/);
+  if (explicitLines.length > 1) {
+    return explicitLines.slice(0, 3);
+  }
   if (trimmed.length <= maxChars) return [trimmed];
 
   const words = trimmed.split(/\s+/);
@@ -36,116 +47,134 @@ function wrapText(text: string, maxChars: number): string[] {
   if (current && lines.length < 2) {
     lines.push(current);
   }
-  if (lines.length === 2 && lines[1].length > maxChars) {
-    lines[1] = `${lines[1].slice(0, maxChars - 1)}…`;
+  if (lines.length === 2 && lines[1].length > maxChars + 4) {
+    lines[1] = `${lines[1].slice(0, maxChars + 3)}…`;
   }
   return lines;
 }
 
 const PORT_SIDES: Side[] = ["top", "right", "bottom", "left"];
 
+function buildShapeElement(
+  node: FlowNode,
+  pad: number,
+  props: React.SVGProps<SVGRectElement | SVGPolygonElement>,
+) {
+  const dim = getNodeDimensions(node);
+  const hw = dim.halfW + pad;
+  const hh = dim.halfH + pad;
+
+  switch (node.type) {
+    case "start":
+    case "end":
+      return (
+        <rect
+          x={node.x - hw}
+          y={node.y - hh}
+          width={hw * 2}
+          height={hh * 2}
+          rx={hh}
+          ry={hh}
+          {...(props as React.SVGProps<SVGRectElement>)}
+        />
+      );
+    case "io": {
+      const skew = 16;
+      const points = [
+        `${node.x - hw + skew},${node.y - hh}`,
+        `${node.x + hw},${node.y - hh}`,
+        `${node.x + hw - skew},${node.y + hh}`,
+        `${node.x - hw},${node.y + hh}`,
+      ].join(" ");
+      return (
+        <polygon
+          points={points}
+          strokeLinejoin="round"
+          {...(props as React.SVGProps<SVGPolygonElement>)}
+        />
+      );
+    }
+    case "condition": {
+      const points = [
+        `${node.x},${node.y - hh}`,
+        `${node.x + hw},${node.y}`,
+        `${node.x},${node.y + hh}`,
+        `${node.x - hw},${node.y}`,
+      ].join(" ");
+      return (
+        <polygon
+          points={points}
+          strokeLinejoin="round"
+          {...(props as React.SVGProps<SVGPolygonElement>)}
+        />
+      );
+    }
+    case "process":
+    default:
+      return (
+        <rect
+          x={node.x - hw}
+          y={node.y - hh}
+          width={hw * 2}
+          height={hh * 2}
+          rx={8 + (pad > 0 ? 3 : 0)}
+          ry={8 + (pad > 0 ? 3 : 0)}
+          {...(props as React.SVGProps<SVGRectElement>)}
+        />
+      );
+  }
+}
+
 export const FlowchartNode = memo(function FlowchartNode({
   node,
   ariaLabel,
   isSelected,
+  isConnectTarget,
   isConnectSource,
   isConnecting,
   onPointerDown,
   onSelect,
-  onPortClick,
+  onHandlePointerDown,
+  onNodePointerEnter,
+  onNodePointerLeave,
   onDoubleClick,
 }: FlowchartNodeProps) {
-  const dim = NODE_DIMENSIONS[node.type];
-  const strokeColor = isConnectSource
+  const [isHovered, setIsHovered] = useState(false);
+  const dim = getNodeDimensions(node);
+
+  const isActiveHighlight = isSelected || isConnectSource || isConnectTarget;
+  const strokeColor = isActiveHighlight
     ? "var(--accent)"
-    : isSelected
-      ? "var(--accent)"
+    : isHovered
+      ? "var(--text-muted)"
       : "var(--border-hover)";
-  const strokeWidth = isSelected || isConnectSource ? 2 : 1.5;
-  const maxChars = node.type === "condition" ? 15 : 19;
+  const strokeWidth = isActiveHighlight ? 2 : 1.5;
+
+  const isWideScript = /[\u0600-\u06ff]/.test(node.text);
+  const maxChars =
+    node.type === "condition" ? (isWideScript ? 18 : 20) : isWideScript ? 24 : 26;
   const lines = wrapText(node.text, maxChars);
 
-  const renderShape = () => {
-    switch (node.type) {
-      case "start":
-      case "end":
-        return (
-          <rect
-            x={node.x - dim.halfW}
-            y={node.y - dim.halfH}
-            width={dim.width}
-            height={dim.height}
-            rx={dim.halfH}
-            ry={dim.halfH}
-            fill="var(--bg-surface)"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-          />
-        );
-      case "io": {
-        const skew = 16;
-        const points = [
-          `${node.x - dim.halfW + skew},${node.y - dim.halfH}`,
-          `${node.x + dim.halfW},${node.y - dim.halfH}`,
-          `${node.x + dim.halfW - skew},${node.y + dim.halfH}`,
-          `${node.x - dim.halfW},${node.y + dim.halfH}`,
-        ].join(" ");
-        return (
-          <polygon
-            points={points}
-            fill="var(--bg-surface)"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-            strokeLinejoin="round"
-          />
-        );
-      }
-      case "condition": {
-        const points = [
-          `${node.x},${node.y - dim.halfH}`,
-          `${node.x + dim.halfW},${node.y}`,
-          `${node.x},${node.y + dim.halfH}`,
-          `${node.x - dim.halfW},${node.y}`,
-        ].join(" ");
-        return (
-          <polygon
-            points={points}
-            fill="var(--bg-surface)"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-            strokeLinejoin="round"
-          />
-        );
-      }
-      case "process":
-      default:
-        return (
-          <rect
-            x={node.x - dim.halfW}
-            y={node.y - dim.halfH}
-            width={dim.width}
-            height={dim.height}
-            rx={6}
-            ry={6}
-            fill="var(--bg-surface)"
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-          />
-        );
-    }
-  };
+  const showHandles = isHovered || isSelected || isConnecting || isConnectTarget;
 
   return (
     <g
+      data-node-id={node.id}
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}
+      onPointerEnter={() => {
+        setIsHovered(true);
+        onNodePointerEnter(node.id);
+      }}
+      onPointerLeave={() => {
+        setIsHovered(false);
+        onNodePointerLeave(node.id);
+      }}
       onPointerDown={(e) => onPointerDown(e, node)}
       onClick={(e) => {
         e.stopPropagation();
-        if (isConnecting && !isConnectSource) {
-          onPortClick(node.id);
-        } else {
+        if (!isConnecting) {
           onSelect(node.id);
         }
       }}
@@ -161,64 +190,99 @@ export const FlowchartNode = memo(function FlowchartNode({
       }}
       className="cursor-grab outline-none active:cursor-grabbing"
     >
-      {isSelected || isConnectSource ? (
-        <g opacity={0.14}>
-          <rect
-            x={node.x - dim.halfW - 4}
-            y={node.y - dim.halfH - 4}
-            width={dim.width + 8}
-            height={dim.height + 8}
-            rx={node.type === "start" || node.type === "end" ? dim.halfH + 4 : 10}
-            fill="var(--accent)"
-          />
-        </g>
-      ) : null}
+      {/* Invisible expanded hover bridge so moving from shape to any handle never drops hover */}
+      <rect
+        x={node.x - dim.halfW - 18}
+        y={node.y - dim.halfH - 18}
+        width={dim.width + 36}
+        height={dim.height + 36}
+        fill="transparent"
+        pointerEvents="all"
+      />
 
-      {renderShape()}
+      {/* Shape-aware selection / target halo matching exact node geometry */}
+      {isActiveHighlight
+        ? buildShapeElement(node, 5, {
+            fill: "var(--accent)",
+            fillOpacity: isConnectTarget ? 0.18 : 0.12,
+            stroke: "var(--accent)",
+            strokeOpacity: isConnectTarget ? 0.65 : 0.35,
+            strokeWidth: 1.5,
+            pointerEvents: "none",
+          })
+        : null}
 
+      {/* Main node shape */}
+      {buildShapeElement(node, 0, {
+        fill: "var(--bg-surface)",
+        stroke: strokeColor,
+        strokeWidth,
+      })}
+
+      {/* Node label — inherits active UI font (Plus Jakarta Sans in EN, Peyda in FA) */}
       <text
         x={node.x}
         y={node.y}
+        direction={isWideScript ? "rtl" : undefined}
         textAnchor="middle"
         dominantBaseline="central"
         fill="var(--text-primary)"
-        className="pointer-events-none select-none font-mono text-[12px] font-medium"
+        style={{ fontSize: "12.5px", fontWeight: 500, fontFamily: "inherit" }}
+        className="pointer-events-none select-none"
       >
         {lines.length === 1 ? (
           lines[0]
         ) : (
-          <>
-            <tspan x={node.x} dy="-0.55em">
-              {lines[0]}
+          lines.map((line, i) => (
+            <tspan
+              key={i}
+              x={node.x}
+              dy={i === 0 ? `${-(lines.length - 1) * 0.62}em` : "1.28em"}
+            >
+              {line}
             </tspan>
-            <tspan x={node.x} dy="1.25em">
-              {lines[1]}
-            </tspan>
-          </>
+          ))
         )}
       </text>
 
-      {(isSelected || isConnecting) &&
-        PORT_SIDES.map((side) => {
-          const pt = getPortPoint(node, side);
-          return (
-            <circle
-              key={side}
-              cx={pt.x}
-              cy={pt.y}
-              r={isConnecting ? 5 : 4}
-              fill={isConnectSource ? "var(--accent)" : "var(--bg-surface)"}
-              stroke="var(--accent)"
-              strokeWidth={1.5}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onPortClick(node.id);
-              }}
-              className="cursor-crosshair transition-transform hover:scale-125"
-            />
-          );
-        })}
+      {/* Stable connection handles with generous fixed hit areas (zero scaling jumps!) */}
+      {showHandles
+        ? PORT_SIDES.map((side) => {
+            const pt = getPortPoint(node, side);
+            const activePort = isConnectTarget || isConnectSource;
+            return (
+              <g
+                key={side}
+                data-port-side={side}
+                data-port-node={node.id}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onHandlePointerDown(e, node, side);
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="cursor-crosshair"
+              >
+                {/* Fixed 24px diameter hit target so cursor never slips off */}
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={12}
+                  fill="transparent"
+                  pointerEvents="all"
+                />
+                {/* Crisp visible port ring */}
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={activePort ? 5.5 : 4.5}
+                  fill={isConnectSource ? "var(--accent)" : "var(--bg-surface)"}
+                  stroke="var(--accent)"
+                  strokeWidth={1.75}
+                />
+              </g>
+            );
+          })
+        : null}
     </g>
   );
 });

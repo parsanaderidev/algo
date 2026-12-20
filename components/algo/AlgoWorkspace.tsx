@@ -6,11 +6,16 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { AlgorithmEditor } from "@/components/algo/AlgorithmEditor";
 import { DocumentBar } from "@/components/algo/DocumentBar";
 import { FlowchartCanvas } from "@/components/algo/FlowchartCanvas";
+import { TemplatePicker } from "@/components/algo/TemplatePicker";
 import {
   STARTER_ALGORITHMS,
   cloneStarterDocument,
   createEmptyDocument,
 } from "@/lib/examples";
+import {
+  instantiateTemplate,
+  type AlgorithmTemplate,
+} from "@/lib/templates";
 import {
   canRedo as canRedoStack,
   canUndo as canUndoStack,
@@ -37,7 +42,7 @@ import type {
 type Mode = "algorithm" | "flowchart";
 
 export function AlgoWorkspace() {
-  const { t } = useLanguage();
+  const { locale, t } = useLanguage();
   const { documents, activeId } = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceSnapshot,
@@ -207,6 +212,14 @@ export function AlgoWorkspace() {
     });
   };
 
+  const handleInsertTemplate = (template: AlgorithmTemplate) => {
+    const doc = instantiateTemplate(template, locale);
+    updateWorkspace((prev) => ({
+      documents: [doc, ...prev.documents],
+      activeId: doc.id,
+    }));
+  };
+
   const handleLoadExample = (starterId: string) => {
     updateWorkspace((prev) => {
       const existing = prev.documents.find((doc) => doc.id === starterId);
@@ -271,15 +284,18 @@ export function AlgoWorkspace() {
             </button>
           </div>
 
-          <div className="min-w-0 flex-1 sm:max-w-md">
-            <DocumentBar
-              documents={documents}
-              activeDoc={activeDoc}
-              onSelect={handleSelectDocument}
-              onCreate={handleCreateDocument}
-              onRename={handleRenameDocument}
-              onDelete={handleDeleteDocument}
-            />
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg sm:justify-end">
+            <TemplatePicker onSelect={handleInsertTemplate} />
+            <div className="min-w-0 flex-1 sm:max-w-sm">
+              <DocumentBar
+                documents={documents}
+                activeDoc={activeDoc}
+                onSelect={handleSelectDocument}
+                onCreate={handleCreateDocument}
+                onRename={handleRenameDocument}
+                onDelete={handleDeleteDocument}
+              />
+            </div>
           </div>
         </div>
 
@@ -297,6 +313,7 @@ export function AlgoWorkspace() {
         ) : (
           <FlowchartCanvas
             title={t.exampleTitles[activeDoc.id] ?? activeDoc.title}
+            description={activeDoc.description}
             nodes={activeDoc.nodes}
             edges={activeDoc.edges}
             canUndo={canUndo}

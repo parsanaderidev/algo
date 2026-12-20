@@ -96,6 +96,7 @@ export function FlowchartInspector({
           </div>
           <input
             type="text"
+            dir="auto"
             value={displayedLabel}
             onChange={(e) => onUpdateEdgeLabel(selectedEdge.id, e.target.value)}
             placeholder={t.arrowLabelPlaceholder}
@@ -142,13 +143,14 @@ export function FlowchartInspector({
           ref={inputRef}
           id="node-text-input"
           type="text"
+          dir="auto"
           value={selectedNode.text}
           onChange={(e) =>
             onUpdateNode(selectedNode.id, { text: e.target.value })
           }
           placeholder={t.shapeTextPlaceholder}
           spellCheck={false}
-          className="h-7 min-w-[10rem] flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
+          className="h-7 min-w-[10rem] flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
         />
       </div>
 
