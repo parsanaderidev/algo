@@ -1,4 +1,5 @@
 import { createId } from "@/lib/examples";
+import { PERSIAN_ALGO_TERMS } from "@/lib/i18n";
 import type {
   AlgorithmDocument,
   AlgorithmStep,
@@ -1100,9 +1101,9 @@ export function localizeTemplateText(text: string, locale: "en" | "fa"): string 
   if (locale === "en") return text;
 
   const exactMap: Record<string, string> = {
-    Start: "شروع",
-    End: "پایان",
-    Otherwise: "در غیر این صورت",
+    Start: PERSIAN_ALGO_TERMS.Start,
+    End: PERSIAN_ALGO_TERMS.End,
+    Otherwise: PERSIAN_ALGO_TERMS.Otherwise,
     'Print "Hello, World!"': "چاپ «سلام دنیا!»",
     'Print "Done"': "چاپ «پایان»",
     'Print "Even"': "چاپ «زوج»",
@@ -1133,22 +1134,22 @@ export function localizeTemplateText(text: string, locale: "en" | "fa"): string 
   if (exactMap[text]) return exactMap[text];
 
   const readMatch = text.match(/^Read\s+(.+)$/);
-  if (readMatch) return `${readMatch[1]} را بخوان`;
+  if (readMatch) return `${readMatch[1]} را ${PERSIAN_ALGO_TERMS.Read}`;
 
   const printMatch = text.match(/^Print\s+(.+)$/);
-  if (printMatch) return `${printMatch[1]} را چاپ کن`;
+  if (printMatch) return `${printMatch[1]} را ${PERSIAN_ALGO_TERMS.Print}`;
 
   const whileMatch = text.match(/^While\s+(.+)$/);
-  if (whileMatch) return `تا زمانی که ${whileMatch[1]}`;
+  if (whileMatch) return `${PERSIAN_ALGO_TERMS.While} ${whileMatch[1]}`;
 
   const ifMatch = text.match(/^If\s+(.+)$/);
-  if (ifMatch) return `اگر ${ifMatch[1]}`;
+  if (ifMatch) return `${PERSIAN_ALGO_TERMS.If} ${ifMatch[1]}`;
 
   const elseIfMatch = text.match(/^Else if\s+(.+)$/);
-  if (elseIfMatch) return `وگرنه اگر ${elseIfMatch[1]}`;
+  if (elseIfMatch) return `وگرنه ${PERSIAN_ALGO_TERMS.If} ${elseIfMatch[1]}`;
 
   const forMatch = text.match(/^For\s+(.+)$/);
-  if (forMatch) return `به ازای ${forMatch[1]}`;
+  if (forMatch) return `${PERSIAN_ALGO_TERMS.For} ${forMatch[1]}`;
 
   const swapMatch = text.match(/^Swap\s+(.+)$/);
   if (swapMatch) return `جابه‌جایی ${swapMatch[1]}`;

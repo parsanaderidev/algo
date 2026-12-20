@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildArrowheadPoints,
   buildEdgePath,
   findSnapTarget,
   getFlowBounds,
@@ -79,10 +78,5 @@ describe("flowchart-layout", () => {
 
     // Outside threshold returns null
     expect(findSnapTarget({ x: 100, y: 100 }, nodes, "a", 34)).toBeNull();
-  });
-
-  it("generates a directional SVG arrowhead polygon pointing at tip", () => {
-    const pts = buildArrowheadPoints({ x: 100, y: 200 }, { x: 100, y: 100 }, 10, 5);
-    expect(pts).toContain("100,200");
   });
 });

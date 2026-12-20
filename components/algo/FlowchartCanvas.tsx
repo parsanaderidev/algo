@@ -4,7 +4,6 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Download,
   Image as ImageIcon,
-  LayoutGrid,
   Maximize2,
   Plus,
   Redo2,
@@ -21,8 +20,6 @@ import {
   downloadFlowchartSvg,
 } from "@/lib/flowchart-export";
 import {
-  autoLayoutFlowchart,
-  buildArrowheadPoints,
   buildEdgePath,
   buildPreviewPath,
   findSnapTarget,
@@ -493,12 +490,6 @@ export function FlowchartCanvas({
     [nodes],
   );
 
-  const handleAutoLayout = () => {
-    const laidOut = autoLayoutFlowchart(nodes, edges);
-    onChange(laidOut, edges);
-    handleFitView(laidOut);
-  };
-
   const handleExportSvg = () => {
     downloadFlowchartSvg({
       title,
@@ -663,16 +654,6 @@ export function FlowchartCanvas({
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
           >
             <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={handleAutoLayout}
-            disabled={nodes.length === 0}
-            aria-label={t.autoLayout}
-            title={t.autoLayout}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
-          >
-            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -843,30 +824,10 @@ export function FlowchartCanvas({
               );
             })}
 
-            {/* Live rubber-band connector preview with explicit directional arrowhead */}
+            {/* Live dashed connector preview with minimal blue circular endpoint */}
             {dragConnect && previewStart ? (() => {
               const tip = { x: dragConnect.x, y: dragConnect.y };
               const toSide = dragConnect.snapSide ?? undefined;
-              const dist = Math.max(
-                36,
-                Math.min(130, Math.hypot(tip.x - previewStart.x, tip.y - previewStart.y) * 0.45),
-              );
-              const tangentOrigin = toSide
-                ? {
-                    x:
-                      toSide === "left"
-                        ? tip.x - dist
-                        : toSide === "right"
-                          ? tip.x + dist
-                          : tip.x,
-                    y:
-                      toSide === "top"
-                        ? tip.y - dist
-                        : toSide === "bottom"
-                          ? tip.y + dist
-                          : tip.y,
-                  }
-                : previewStart;
 
               return (
                 <g pointerEvents="none">
@@ -879,13 +840,17 @@ export function FlowchartCanvas({
                     )}
                     fill="none"
                     stroke="var(--accent)"
-                    strokeWidth={2}
-                    strokeDasharray="6 4"
+                    strokeWidth={1.85}
+                    strokeDasharray="5 4"
                     strokeLinecap="round"
                   />
-                  <polygon
-                    points={buildArrowheadPoints(tip, tangentOrigin, 10, 5)}
+                  <circle
+                    cx={tip.x}
+                    cy={tip.y}
+                    r={4.5}
                     fill="var(--accent)"
+                    stroke="var(--bg-surface)"
+                    strokeWidth={1.5}
                   />
                 </g>
               );

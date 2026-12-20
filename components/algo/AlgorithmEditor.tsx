@@ -129,12 +129,15 @@ const AlgorithmStepRow = memo(function AlgorithmStepRow({
           ref={(el) => registerInputRef(step.id, el)}
           id={`step-text-${step.id}`}
           type="text"
+          dir={locale === "fa" ? "rtl" : "auto"}
           value={step.text}
           onChange={(e) => onTextChange(step.id, e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={meta.placeholder}
           spellCheck={false}
-          className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors hover:border-[var(--border-hover)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] sm:text-[13px]"
+          className={`h-8 min-w-0 flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors hover:border-[var(--border-hover)] focus-visible:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] sm:text-[13px] ${
+            locale === "en" ? "font-mono" : ""
+          }`}
         />
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -417,6 +420,7 @@ export function AlgorithmEditor({
           />
           <input
             type="search"
+            dir="auto"
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
             placeholder={t.filterStepsPlaceholder}

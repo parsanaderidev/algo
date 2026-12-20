@@ -75,7 +75,6 @@ export interface Dictionary {
   zoomOut: string;
   zoomIn: string;
   fitView: string;
-  autoLayout: string;
   exportSvg: string;
   emptyCanvasHint: string;
   inspectorIdle: string;
@@ -175,7 +174,6 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     fitView: "Fit flowchart to view",
-    autoLayout: "Auto layout",
     exportSvg: "SVG",
     emptyCanvasHint: "Add a shape above to begin your flowchart.",
     inspectorIdle:
@@ -329,7 +327,6 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     zoomOut: "کوچک‌نمایی",
     zoomIn: "بزرگ‌نمایی",
     fitView: "جاگذاری در نما",
-    autoLayout: "چیدمان خودکار",
     exportSvg: "SVG",
     emptyCanvasHint: "برای شروع، یکی از شکل‌های بالا را اضافه کنید.",
     inspectorIdle:
@@ -429,14 +426,38 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
   },
 };
 
+export const PERSIAN_ALGO_TERMS = {
+  Start: "شروع",
+  End: "پایان",
+  Read: "بخوان",
+  Print: "چاپ کن",
+  Input: "ورودی",
+  Output: "خروجی",
+  Process: "پردازش",
+  Condition: "شرط",
+  If: "اگر",
+  Else: "در غیر این صورت",
+  Otherwise: "در غیر این صورت",
+  Yes: "بله",
+  No: "خیر",
+  While: "تا زمانی که",
+  For: "برای",
+  True: "درست",
+  False: "نادرست",
+} as const;
+
 export function localizeEdgeLabel(label: string | undefined, locale: Locale): string {
   if (!label) return "";
   if (locale === "fa") {
-    if (label === "Yes") return "بله";
-    if (label === "No") return "خیر";
+    if (label === "Yes") return PERSIAN_ALGO_TERMS.Yes;
+    if (label === "No") return PERSIAN_ALGO_TERMS.No;
+    if (label === "True") return PERSIAN_ALGO_TERMS.True;
+    if (label === "False") return PERSIAN_ALGO_TERMS.False;
   } else {
-    if (label === "بله") return "Yes";
-    if (label === "خیر") return "No";
+    if (label === PERSIAN_ALGO_TERMS.Yes) return "Yes";
+    if (label === PERSIAN_ALGO_TERMS.No) return "No";
+    if (label === PERSIAN_ALGO_TERMS.True) return "True";
+    if (label === PERSIAN_ALGO_TERMS.False) return "False";
   }
   return label;
 }
