@@ -50,8 +50,14 @@
   button,
   input,
   select,
+  option,
+  optgroup,
   textarea,
-  ::placeholder {
+  ::placeholder,
+  [role="listbox"],
+  [role="option"],
+  [role="menu"],
+  [role="menuitem"] {
     font-family: inherit;
   }
 
@@ -61,6 +67,33 @@
     font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Global Persian typography — applies Peyda everywhere in fa mode */
+html[lang="fa"],
+html[lang="fa"] body,
+html[lang="fa"] button,
+html[lang="fa"] input,
+html[lang="fa"] select,
+html[lang="fa"] option,
+html[lang="fa"] optgroup,
+html[lang="fa"] textarea,
+html[lang="fa"] ::placeholder,
+html[lang="fa"] code,
+html[lang="fa"] pre,
+html[lang="fa"] .font-mono,
+html[lang="fa"] svg text,
+html[lang="fa"] svg tspan,
+html[lang="fa"] [role="listbox"],
+html[lang="fa"] [role="option"],
+html[lang="fa"] [role="menu"],
+html[lang="fa"] [role="menuitem"] {
+  font-family: "Peyda", var(--font-vazirmatn), var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+html[lang="fa"] input::placeholder,
+html[lang="fa"] textarea::placeholder {
+  font-family: "Peyda", var(--font-vazirmatn), var(--font-sans), sans-serif;
 }
 
 .flowchart-grid-bg {

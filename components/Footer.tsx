@@ -1,11 +1,16 @@
+"use client";
+
 import { ArrowUpRight } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 import { SITE_CONFIG } from "@/lib/config";
 
 export function Footer() {
+  const { t } = useLanguage();
+
   return (
     <footer className="border-t border-[var(--border-default)] bg-[var(--bg-page)]">
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[var(--text-muted)] sm:flex-row sm:px-6">
-        <p>Built with care for students and developers.</p>
+        <p>{t.footerAudience}</p>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           <a
@@ -17,15 +22,15 @@ export function Footer() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={SITE_CONFIG.author.avatar}
-              alt={SITE_CONFIG.author.name}
+              alt={t.authorName}
               width={20}
               height={20}
               className="h-6 w-6 rounded-md object-cover ring-1 ring-[var(--border-default)]"
             />
             <span>
-              <span className="text-[var(--text-muted)]">Created by </span>
+              <span className="text-[var(--text-muted)]">{t.createdBy} </span>
               <span className="font-medium text-[var(--text-primary)]">
-                {SITE_CONFIG.author.name}
+                {t.authorName}
               </span>
             </span>
             <ArrowUpRight
@@ -45,7 +50,7 @@ export function Footer() {
             rel="noreferrer noopener"
             className="text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            GitHub
+            {t.githubLabel}
           </a>
         </div>
       </div>

@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 type Scheme = "light" | "dark";
 
@@ -63,6 +64,7 @@ function getServerSnapshot(): Scheme | null {
 }
 
 export function ThemeToggle() {
+  const { t } = useLanguage();
   const resolved = useSyncExternalStore(
     subscribe,
     getSnapshot,
@@ -91,10 +93,10 @@ export function ThemeToggle() {
 
   const nextLabel =
     resolved === "dark"
-      ? "Switch to light theme"
+      ? t.toggleThemeLight
       : resolved === "light"
-        ? "Switch to dark theme"
-        : "Toggle theme";
+        ? t.toggleThemeDark
+        : t.toggleTheme;
 
   return (
     <button

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import {
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Vazirmatn,
+} from "next/font/google";
 import { SITE_CONFIG } from "@/lib/config";
 import "./globals.css";
 
@@ -11,6 +15,11 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
+});
+
+const vazirmatn = Vazirmatn({
+  variable: "--font-vazirmatn",
+  subsets: ["arabic", "latin"],
 });
 
 export const metadata: Metadata = {
@@ -45,6 +54,11 @@ try {
   if (saved === "light" || saved === "dark") {
     document.querySelector('meta[name="color-scheme"]').setAttribute("content", saved);
   }
+  var lang = localStorage.getItem("algo-lang");
+  if (lang === "fa") {
+    document.documentElement.lang = "fa";
+    document.documentElement.dir = "rtl";
+  }
 } catch (e) {}
 `.trim();
 
@@ -56,11 +70,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} ${vazirmatn.variable}`}
       suppressHydrationWarning
     >
       <head>
         <meta name="color-scheme" content="light dark" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/gh/AmirAbbasVafaee/persian-fonts-cdn@main/css/peyda.css"
+        />
         <script
           dangerouslySetInnerHTML={{ __html: INIT_PREFERENCES_SCRIPT }}
         />
