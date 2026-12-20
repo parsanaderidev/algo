@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --bg-page: light-dark(#ffffff, #0a0a0a);
+  --bg-surface: light-dark(#ffffff, #111111);
+  --bg-subtle: light-dark(#fafafa, #161616);
+  --bg-hover: light-dark(#f4f4f5, #1e1e1e);
+
+  --border-default: light-dark(#e5e5e5, #262626);
+  --border-hover: light-dark(#d4d4d4, #3a3a3a);
+
+  --text-primary: light-dark(#171717, #ededed);
+  --text-secondary: light-dark(#525252, #a3a3a3);
+  --text-muted: light-dark(#737373, #737373);
+
+  --accent: light-dark(#0070f3, #3291ff);
+  --accent-subtle: light-dark(rgba(0, 112, 243, 0.09), rgba(50, 145, 255, 0.14));
+
+  --danger: light-dark(#dc2626, #f87171);
+  --danger-subtle: light-dark(rgba(220, 38, 38, 0.06), rgba(248, 113, 113, 0.1));
+
+  --success: light-dark(#16a34a, #4ade80);
+  --canvas-dot: light-dark(#e5e5e5, #262626);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  ::placeholder {
+    font-family: inherit;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.flowchart-grid-bg {
+  background-color: var(--bg-subtle);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
