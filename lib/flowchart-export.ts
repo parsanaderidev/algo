@@ -1,5 +1,10 @@
 import { buildEdgePath, getFlowBounds, getNodeDimensions } from "@/lib/flowchart-layout";
-import { formatBoundaryText, localizeEdgeLabel, type Locale } from "@/lib/i18n";
+import {
+  containsPersian,
+  localizeAlgoText,
+  localizeEdgeLabel,
+  type Locale,
+} from "@/lib/i18n";
 import type { FlowEdge, FlowNode } from "@/types/algo";
 
 export interface ExportFlowchartOptions {
@@ -9,7 +14,15 @@ export interface ExportFlowchartOptions {
   edges: FlowEdge[];
   locale: Locale;
   isDark?: boolean;
+  embeddedFontCss?: string;
 }
+
+const FONT_FA = "Peyda, Vazirmatn, sans-serif";
+const FONT_EN =
+  "Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+
+const PEYDA_CSS_URL =
+  "https://cdn.jsdelivr.net/gh/AmirAbbasVafaee/persian-fonts-cdn@main/css/peyda.css";
 
 function escapeXml(str: string): string {
   return str
@@ -17,6 +30,59 @@ function escapeXml(str: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function getFontForText(text: string): string {
+  return containsPersian(text) ? FONT_FA : FONT_EN;
+}
+
+interface ScriptRun {
+  text: string;
+  isPersian: boolean;
+}
+
+/**
+ * Splits a line of text into contiguous Persian/Arabic vs Latin/neutral runs
+ * so mixed-script nodes render Persian in Peyda and English in Plus Jakarta Sans.
+ */
+export function splitByScript(text: string): ScriptRun[] {
+  const runs: ScriptRun[] = [];
+  const regex =
+    /([\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]+(?:\s+[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]+)*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      runs.push({
+        text: text.slice(lastIndex, match.index),
+        isPersian: false,
+      });
+    }
+    runs.push({ text: match[0], isPersian: true });
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    runs.push({ text: text.slice(lastIndex), isPersian: false });
+  }
+
+  return runs.length > 0 ? runs : [{ text, isPersian: containsPersian(text) }];
+}
+
+function renderMixedLine(line: string): string {
+  const runs = splitByScript(line);
+  if (runs.length === 1) {
+    return escapeXml(runs[0].text);
+  }
+  return runs
+    .map(
+      (run) =>
+        `<tspan font-family="${run.isPersian ? FONT_FA : FONT_EN}"${
+          run.isPersian ? ' direction="rtl"' : ""
+        }>${escapeXml(run.text)}</tspan>`,
+    )
+    .join("");
 }
 
 function wrapSvgLines(text: string, maxChars: number): string[] {
@@ -42,18 +108,25 @@ function wrapSvgLines(text: string, maxChars: number): string[] {
 }
 
 /**
- * Generates a polished, publication-ready SVG string reflecting Algo's exact
- * design system: subtle dot-grid backdrop, clean header, exact dynamic shapes,
- * smooth rounded connectors, centered Yes/No pills, and minimal attribution footer.
+ * Generates a single unified, publication-ready SVG used by BOTH SVG and PNG
+ * exports so geometry, dynamic sizing, per-script fonts, RTL direction,
+ * rounded connectors, and centered header/footer remain 100% consistent.
  */
 export function buildStyledExportSvg({
   title,
   description,
-  nodes,
+  nodes: rawNodes,
   edges,
   locale,
   isDark = false,
+  embeddedFontCss,
 }: ExportFlowchartOptions): { svg: string; width: number; height: number } {
+  // Localize built-in node labels identically to FlowchartCanvas
+  const nodes = rawNodes.map((n) => ({
+    ...n,
+    text: localizeAlgoText(n.text, locale),
+  }));
+
   const bounds = getFlowBounds({ nodes });
   const frameInset = 14;
   const padX = 72;
@@ -69,9 +142,6 @@ export function buildStyledExportSvg({
   const footerCenterY = footerDividerY + footerInnerH / 2;
 
   const isFa = locale === "fa";
-  const fontFamily = isFa
-    ? "Peyda, Vazirmatn, sans-serif"
-    : "Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
 
   // Palette matching Algo / Radix tokens
   const palette = isDark
@@ -89,7 +159,6 @@ export function buildStyledExportSvg({
         pillText: "#d4d4d4",
         titleText: "#ededed",
         subText: "#8f8f8f",
-        accent: "#3291ff",
         divider: "#232323",
       }
     : {
@@ -106,7 +175,6 @@ export function buildStyledExportSvg({
         pillText: "#404040",
         titleText: "#171717",
         subText: "#737373",
-        accent: "#0070f3",
         divider: "#e5e5e5",
       };
 
@@ -121,34 +189,36 @@ export function buildStyledExportSvg({
       const { d, labelPoint } = buildEdgePath(from, to, edge.fromSide, edge.toSide);
       let labelSvg = "";
       if (displayLabel) {
+        const labelFont = getFontForText(displayLabel);
+        const labelDir = containsPersian(displayLabel)
+          ? 'direction="rtl" unicode-bidi="embed"'
+          : "";
         const pillW = Math.max(40, displayLabel.length * 8 + 18);
         labelSvg = `
           <rect x="${labelPoint.x - pillW / 2}" y="${labelPoint.y - 10.5}" width="${pillW}" height="21" rx="6" fill="${palette.pillFill}" stroke="${palette.pillBorder}" stroke-width="1" />
-          <text x="${labelPoint.x}" y="${labelPoint.y}" text-anchor="middle" dominant-baseline="central" font-family="${fontFamily}" font-size="11" font-weight="500" fill="${palette.pillText}">${escapeXml(displayLabel)}</text>`;
+          <text x="${labelPoint.x}" y="${labelPoint.y}" ${labelDir} text-anchor="middle" dominant-baseline="central" font-family="${labelFont}" font-size="11" font-weight="500" fill="${palette.pillText}">${escapeXml(displayLabel)}</text>`;
       }
       return `<path d="${d}" fill="none" stroke="${palette.edgeStroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#export-arrow)" />${labelSvg}`;
     })
     .join("\n");
 
   const nodeMarkup = nodes
-    .map((rawNode) => {
-      const node =
-        rawNode.type === "start" || rawNode.type === "end"
-          ? { ...rawNode, text: formatBoundaryText(rawNode.type, rawNode.text, locale) }
-          : rawNode;
+    .map((node) => {
       const dim = getNodeDimensions(node);
-      const isWideScript = /[\u0600-\u06ff]/.test(node.text);
+      const hasFa = containsPersian(node.text);
       const maxChars =
-        node.type === "condition" ? (isWideScript ? 18 : 20) : isWideScript ? 24 : 26;
+        node.type === "condition" ? (hasFa ? 18 : 20) : hasFa ? 24 : 26;
       const lines = wrapSvgLines(node.text, maxChars);
-      const textDir = isWideScript ? 'direction="rtl"' : "";
+      const baseFont = getFontForText(node.text);
+      const textDir = hasFa ? 'direction="rtl" unicode-bidi="embed"' : "";
+
       const textSvg =
         lines.length === 1
-          ? `<text x="${node.x}" y="${node.y}" ${textDir} text-anchor="middle" dominant-baseline="central" font-family="${fontFamily}" font-size="13" font-weight="500" fill="${palette.nodeText}">${escapeXml(lines[0])}</text>`
-          : `<text x="${node.x}" y="${node.y}" ${textDir} text-anchor="middle" dominant-baseline="central" font-family="${fontFamily}" font-size="13" font-weight="500" fill="${palette.nodeText}">${lines
+          ? `<text x="${node.x}" y="${node.y}" ${textDir} text-anchor="middle" dominant-baseline="central" font-family="${baseFont}" font-size="13" font-weight="500" fill="${palette.nodeText}">${renderMixedLine(lines[0])}</text>`
+          : `<text x="${node.x}" y="${node.y}" ${textDir} text-anchor="middle" dominant-baseline="central" font-family="${baseFont}" font-size="13" font-weight="500" fill="${palette.nodeText}">${lines
               .map(
                 (line, idx) =>
-                  `<tspan x="${node.x}" dy="${idx === 0 ? `${-(lines.length - 1) * 0.62}em` : "1.28em"}">${escapeXml(line)}</tspan>`,
+                  `<tspan x="${node.x}" dy="${idx === 0 ? `${-(lines.length - 1) * 0.62}em` : "1.28em"}">${renderMixedLine(line)}</tspan>`,
               )
               .join("")}</text>`;
 
@@ -171,14 +241,22 @@ export function buildStyledExportSvg({
 
   const headerAlignX = isFa ? canvasW - 36 : 36;
   const headerAnchor = isFa ? "end" : "start";
-  const dirAttr = isFa ? 'direction="rtl"' : "";
+  const headerDir = isFa ? 'direction="rtl" unicode-bidi="embed"' : "";
   const footerText = isFa ? "ساخته‌شده با الگو" : "Created with Algo";
-  const safeTitle = escapeXml(title.slice(0, 72));
-  const safeDesc = description ? escapeXml(description.slice(0, 110)) : "";
+  const titleFont = getFontForText(title);
+  const descFont = description ? getFontForText(description) : FONT_EN;
+  const footerFont = getFontForText(footerText);
+  const safeTitle = title.slice(0, 72);
+  const safeDesc = description ? description.slice(0, 110) : "";
+
+  const fontStyleBlock = embeddedFontCss
+    ? `<style type="text/css"><![CDATA[${embeddedFontCss}]]></style>`
+    : `<style type="text/css"><![CDATA[@import url('${PEYDA_CSS_URL}');]]></style>`;
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvasW} ${canvasH}" width="${canvasW}" height="${canvasH}">
   <defs>
+    ${fontStyleBlock}
     <clipPath id="header-clip">
       <rect x="32" y="${frameInset}" width="${canvasW - 64}" height="${headerH}" />
     </clipPath>
@@ -202,10 +280,10 @@ export function buildStyledExportSvg({
 
   <!-- Header -->
   <g clip-path="url(#header-clip)">
-    <text x="${headerAlignX}" y="${description ? frameInset + 30 : frameInset + headerH / 2}" ${dirAttr} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="19" font-weight="600" fill="${palette.titleText}">${safeTitle}</text>
+    <text x="${headerAlignX}" y="${description ? frameInset + 30 : frameInset + headerH / 2}" ${headerDir} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${titleFont}" font-size="19" font-weight="600" fill="${palette.titleText}">${renderMixedLine(safeTitle)}</text>
     ${
       safeDesc
-        ? `<text x="${headerAlignX}" y="${frameInset + 56}" ${dirAttr} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="12.5" fill="${palette.subText}">${safeDesc}</text>`
+        ? `<text x="${headerAlignX}" y="${frameInset + 56}" ${headerDir} text-anchor="${headerAnchor}" dominant-baseline="central" font-family="${descFont}" font-size="12.5" fill="${palette.subText}">${renderMixedLine(safeDesc)}</text>`
         : ""
     }
   </g>
@@ -224,11 +302,26 @@ export function buildStyledExportSvg({
       <rect x="0" y="0" width="18" height="18" rx="4" fill="none" stroke="${palette.subText}" stroke-width="1.4" />
       <path d="M5.8 12.6L9 5.4L12.2 12.6M7 10.4H11" stroke="${palette.subText}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
     </g>
-    <text x="${isFa ? canvasW - 62 : 62}" y="${footerCenterY}" ${dirAttr} text-anchor="${isFa ? "end" : "start"}" dominant-baseline="central" font-family="${fontFamily}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
+    <text x="${isFa ? canvasW - 62 : 62}" y="${footerCenterY}" ${headerDir} text-anchor="${isFa ? "end" : "start"}" dominant-baseline="central" font-family="${footerFont}" font-size="12" font-weight="500" fill="${palette.subText}">${escapeXml(footerText)}</text>
   </g>
 </svg>`;
 
   return { svg, width: canvasW, height: canvasH };
+}
+
+let cachedPeydaCss: string | null = null;
+
+async function fetchPeydaCss(): Promise<string | undefined> {
+  if (cachedPeydaCss) return cachedPeydaCss;
+  if (typeof fetch === "undefined") return undefined;
+  try {
+    const res = await fetch(PEYDA_CSS_URL);
+    if (!res.ok) return undefined;
+    cachedPeydaCss = await res.text();
+    return cachedPeydaCss;
+  } catch {
+    return undefined;
+  }
 }
 
 function makeFilename(title: string, ext: "svg" | "png"): string {
@@ -240,8 +333,11 @@ function makeFilename(title: string, ext: "svg" | "png"): string {
   return `${slug || "flowchart"}.${ext}`;
 }
 
-export function downloadFlowchartSvg(options: ExportFlowchartOptions): void {
-  const { svg } = buildStyledExportSvg(options);
+export async function downloadFlowchartSvg(
+  options: ExportFlowchartOptions,
+): Promise<void> {
+  const embeddedFontCss = await fetchPeydaCss();
+  const { svg } = buildStyledExportSvg({ ...options, embeddedFontCss });
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -264,7 +360,11 @@ export async function downloadFlowchartPng(
     }
   }
 
-  const { svg, width, height } = buildStyledExportSvg(options);
+  const embeddedFontCss = await fetchPeydaCss();
+  const { svg, width, height } = buildStyledExportSvg({
+    ...options,
+    embeddedFontCss,
+  });
   const scale = 2;
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -272,6 +372,7 @@ export async function downloadFlowchartPng(
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
+      image.crossOrigin = "anonymous";
       image.onload = () => resolve(image);
       image.onerror = (err) => reject(err);
       image.src = url;

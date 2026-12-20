@@ -27,7 +27,11 @@ import {
   getPortPoint,
   type Side,
 } from "@/lib/flowchart-layout";
-import { formatBoundaryText, formatNumber, localizeEdgeLabel } from "@/lib/i18n";
+import {
+  localizeAlgoText,
+  formatNumber,
+  localizeEdgeLabel,
+} from "@/lib/i18n";
 import {
   FLOW_NODE_TYPES,
   type FlowEdge,
@@ -122,13 +126,22 @@ export function FlowchartCanvas({
     | null
   >(null);
 
+  const localizedNodes = useMemo(
+    () =>
+      nodes.map((node) => ({
+        ...node,
+        text: localizeAlgoText(node.text, locale),
+      })),
+    [locale, nodes],
+  );
+
   const nodeMap = useMemo(() => {
     const map = new Map<string, FlowNode>();
-    for (const node of nodes) {
+    for (const node of localizedNodes) {
       map.set(node.id, node);
     }
     return map;
-  }, [nodes]);
+  }, [localizedNodes]);
 
   const selectedNode = selectedNodeId
     ? nodeMap.get(selectedNodeId) ?? null
@@ -865,16 +878,11 @@ export function FlowchartCanvas({
             })() : null}
 
             {/* Nodes */}
-            {nodes.map((node) => {
-              const displayNode =
-                node.type === "start" || node.type === "end"
-                  ? { ...node, text: formatBoundaryText(node.type, node.text, locale) }
-                  : node;
-              return (
+            {localizedNodes.map((node) => (
               <FlowchartNode
                 key={node.id}
-                node={displayNode}
-                ariaLabel={t.nodeAria(t.flowNodeTypes[node.type].label, displayNode.text)}
+                node={node}
+                ariaLabel={t.nodeAria(t.flowNodeTypes[node.type].label, node.text)}
                 isSelected={selectedNodeId === node.id}
                 isConnectSource={
                   connectingFromId === node.id || dragConnect?.fromId === node.id
@@ -895,8 +903,7 @@ export function FlowchartCanvas({
                 onNodePointerLeave={handleNodePointerLeave}
                 onDoubleClick={handleDoubleClickNode}
               />
-              );
-            })}
+            ))}
           </g>
         </svg>
 

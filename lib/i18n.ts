@@ -446,21 +446,120 @@ export const PERSIAN_ALGO_TERMS = {
   False: "نادرست",
 } as const;
 
+export function containsPersian(text: string): boolean {
+  return /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/.test(text);
+}
+
+const EXACT_EN_TO_FA: Record<string, string> = {
+  Start: PERSIAN_ALGO_TERMS.Start,
+  End: PERSIAN_ALGO_TERMS.End,
+  Otherwise: PERSIAN_ALGO_TERMS.Otherwise,
+  Else: PERSIAN_ALGO_TERMS.Else,
+  Yes: PERSIAN_ALGO_TERMS.Yes,
+  No: PERSIAN_ALGO_TERMS.No,
+  True: PERSIAN_ALGO_TERMS.True,
+  False: PERSIAN_ALGO_TERMS.False,
+  'Print "Hello, World!"': "چاپ «سلام دنیا!»",
+  'Print "Done"': "چاپ «پایان»",
+  'Print "Even"': "چاپ «زوج»",
+  'Print "Odd"': "چاپ «فرد»",
+  '"Even"': "«زوج»",
+  '"Odd"': "«فرد»",
+  'Print "Positive"': "چاپ «مثبت»",
+  '"Positive"': "«مثبت»",
+  'Print "Negative"': "چاپ «منفی»",
+  '"Negative"': "«منفی»",
+  'Print "Zero"': "چاپ «صفر»",
+  '"Zero"': "«صفر»",
+  'Print "Leap Year"': "چاپ «سال کبیسه»",
+  '"Leap Year"': "«سال کبیسه»",
+  'Print "Not Leap"': "چاپ «عادی»",
+  '"Not Leap"': "«عادی»",
+  'Print "Pass"': "چاپ «قبول»",
+  'Print "Fail"': "چاپ «مردود»",
+  'Print "Divisible"': "چاپ «بخش‌پذیر»",
+  '"Divisible"': "«بخش‌پذیر»",
+  'Print "Not Divisible"': "چاپ «بخش‌ناپذیر»",
+  '"Not Divisible"': "«بخش‌ناپذیر»",
+  "Print result": "نتیجه را چاپ کن",
+  "Swap out-of-order pairs": "جابه‌جایی عناصر نامرتب",
+  "Update low or high": "به‌روزرسانی low یا high",
+  "Print mid or -1": "چاپ mid یا -1",
+};
+
+const EXACT_FA_TO_EN: Record<string, string> = Object.fromEntries(
+  Object.entries(EXACT_EN_TO_FA).map(([en, fa]) => [fa, en]),
+);
+
+/**
+ * Reversible, idempotent localizer for built-in algorithm steps and flowchart
+ * node labels. Translates known phrases and structural patterns between EN and FA
+ * while leaving variable names, math expressions, and custom user text intact.
+ */
+export function localizeAlgoText(text: string, locale: Locale): string {
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+
+  if (locale === "fa") {
+    if (EXACT_EN_TO_FA[trimmed]) return EXACT_EN_TO_FA[trimmed];
+
+    const readMatch = trimmed.match(/^Read\s+(.+)$/i);
+    if (readMatch) return `${readMatch[1]} را ${PERSIAN_ALGO_TERMS.Read}`;
+
+    const printMatch = trimmed.match(/^Print\s+(.+)$/i);
+    if (printMatch) return `${printMatch[1]} را ${PERSIAN_ALGO_TERMS.Print}`;
+
+    const whileMatch = trimmed.match(/^While\s+(.+)$/i);
+    if (whileMatch) return `${PERSIAN_ALGO_TERMS.While} ${whileMatch[1]}`;
+
+    const elseIfMatch = trimmed.match(/^Else\s+if\s+(.+)$/i);
+    if (elseIfMatch) return `وگرنه ${PERSIAN_ALGO_TERMS.If} ${elseIfMatch[1]}`;
+
+    const ifMatch = trimmed.match(/^If\s+(.+)$/i);
+    if (ifMatch) return `${PERSIAN_ALGO_TERMS.If} ${ifMatch[1]}`;
+
+    const forMatch = trimmed.match(/^For\s+(.+)$/i);
+    if (forMatch) return `${PERSIAN_ALGO_TERMS.For} ${forMatch[1]}`;
+
+    const swapMatch = trimmed.match(/^Swap\s+(.+)$/i);
+    if (swapMatch) return `جابه‌جایی ${swapMatch[1]}`;
+
+    return text;
+  }
+
+  // Reverse direction: FA -> EN
+  if (EXACT_FA_TO_EN[trimmed]) return EXACT_FA_TO_EN[trimmed];
+
+  const faReadMatch = trimmed.match(/^(.+)\s+را\s+بخوان$/);
+  if (faReadMatch) return `Read ${faReadMatch[1]}`;
+
+  const faPrintMatch = trimmed.match(/^(.+)\s+را\s+چاپ\s+کن$/);
+  if (faPrintMatch) return `Print ${faPrintMatch[1]}`;
+
+  const faWhileMatch = trimmed.match(/^تا\s+زمانی\s+که\s+(.+)$/);
+  if (faWhileMatch) return `While ${faWhileMatch[1]}`;
+
+  const faElseIfMatch = trimmed.match(/^وگرنه\s+اگر\s+(.+)$/);
+  if (faElseIfMatch) return `Else if ${faElseIfMatch[1]}`;
+
+  const faIfMatch = trimmed.match(/^اگر\s+(.+)$/);
+  if (faIfMatch) return `If ${faIfMatch[1]}`;
+
+  const faForMatch = trimmed.match(/^(?:برای|به ازای)\s+(.+)$/);
+  if (faForMatch) return `For ${faForMatch[1]}`;
+
+  const faSwapMatch = trimmed.match(/^جابه‌جایی\s+(.+)$/);
+  if (faSwapMatch) return `Swap ${faSwapMatch[1]}`;
+
+  return text;
+}
+
 export function formatBoundaryText(
-  type: StepType | "io",
+  _type: StepType | "io",
   text: string,
   locale: Locale,
 ): string {
-  const trimmed = text.trim();
-  if (type === "start") {
-    if (locale === "fa" && trimmed === "Start") return PERSIAN_ALGO_TERMS.Start;
-    if (locale === "en" && trimmed === PERSIAN_ALGO_TERMS.Start) return "Start";
-  }
-  if (type === "end") {
-    if (locale === "fa" && trimmed === "End") return PERSIAN_ALGO_TERMS.End;
-    if (locale === "en" && trimmed === PERSIAN_ALGO_TERMS.End) return "End";
-  }
-  return text;
+  return localizeAlgoText(text, locale);
 }
 
 export function localizeEdgeLabel(label: string | undefined, locale: Locale): string {
